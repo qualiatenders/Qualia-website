@@ -212,6 +212,7 @@ function frame(t) {
 }
 
 {
+  document.getElementById('fallback')?.remove();
   const hint = document.getElementById('hint');
   if (RENDER_MODE) hint.remove();
   else {
