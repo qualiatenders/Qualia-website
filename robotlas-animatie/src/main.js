@@ -140,7 +140,15 @@ controls.dampingFactor = 0.08;
 controls.minDistance = 0.4;
 controls.maxDistance = 40;
 controls.maxPolarAngle = Math.PI * 0.495;
-const HOME_CAM = () => { camera.position.copy(Wv(-4.0, 9.6, 9.0)); controls.target.copy(Wv(5.6, 0.8, 0)); };
+const HOME_CAM = () => {
+  // hele boot in beeld; bij smal (staand) scherm verder terug
+  const portrait = camera.aspect < 1;
+  const k = portrait ? Math.min(1.5, 0.75 / camera.aspect) : Math.min(1.4, Math.max(1, 1.5 / camera.aspect));
+  const tgt = Wv(7.0, 0.8, 0);
+  // staand scherm: meer vanaf de spiegel in de lengterichting kijken, zodat de boot verticaal in beeld past
+  const off = (portrait ? new THREE.Vector3(-17.5, 16.0, 6.0) : new THREE.Vector3(-13.6, 12.6, 12.8)).multiplyScalar(k);
+  controls.target.copy(tgt); camera.position.copy(tgt).add(off);
+};
 HOME_CAM();
 if (params.has('cam')) {
   const c = params.get('cam').split(',').map(Number);
@@ -204,6 +212,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+if (!params.has('cam')) { HOME_CAM(); controls.update(); }
 
 function frame(t) {
   setTime(t);
