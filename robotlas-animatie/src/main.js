@@ -232,7 +232,19 @@ function frame(t) {
 }
 
 if (RENDER_MODE) {
-  window.__renderAt = (t) => { frame(t); return true; };
+  // ?orbit: camera draait om de boot (heldvideo); t = videotijd, programma loopt 3x
+  const ORBIT = params.has('orbit');
+  const oT = +params.get('T') || 30, oR = +params.get('R') || 15, oY = +params.get('Y') || 7.5, oT0 = +params.get('t0') || 30;
+  window.__renderAt = (t) => {
+    if (ORBIT) {
+      const a = 2.39 + (t / oT) * Math.PI * 2, tgt = Wv(7.0, 0.7, 0);
+      camera.position.set(tgt.x - oR * Math.cos(a - Math.PI), tgt.y + oY, tgt.z + oR * Math.sin(a));
+      controls.target.copy(tgt);
+      camera.lookAt(tgt);
+      frame(oT0 + t * 3);
+    } else frame(t);
+    return true;
+  };
   window.__duration = DURATION;
   window.__ready = true;
 } else {
