@@ -6,6 +6,7 @@ robotlasframe dat direct op een 14,00 m aluminium casco wordt gebout.
 - `dist/index.html` – zelfstandige, interactieve weergave (één bestand, offline te openen)
 - Alleen het lasproces, schoon beeld zonder tekst of knoppen; speelt doorlopend af op 3×
 - Vrije camera: slepen = draaien, scrollen/knijpen = zoomen, rechts slepen = verschuiven
+  (korte instructie onderin, verdwijnt na 12 s of bij de eerste camerabeweging)
 - Het casco heeft een dek met ruimopening; het stalen frame staat **in de boot op het dek**:
   malring volgens de omtrek van de opening + twee rechte railliggers, op het dek gebout
 - Dekspanten staan langs beide boorden op het dek; de opbouw volgt pas na het lassen

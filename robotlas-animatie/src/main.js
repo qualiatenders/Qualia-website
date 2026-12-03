@@ -211,6 +211,16 @@ function frame(t) {
   composer.render();
 }
 
+{
+  const hint = document.getElementById('hint');
+  if (RENDER_MODE) hint.remove();
+  else {
+    const hide = () => hint.classList.add('hide');
+    controls.addEventListener('start', () => setTimeout(hide, 1500), { once: true });
+    setTimeout(hide, 12000);
+  }
+}
+
 if (RENDER_MODE) {
   window.__renderAt = (t) => { frame(t); return true; };
   window.__duration = DURATION;
