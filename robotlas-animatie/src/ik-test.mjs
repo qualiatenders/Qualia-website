@@ -1,34 +1,38 @@
+// Controle: bereikbaarheid, gewrichtssnelheden en botsing arm <-> dek/portaal.
 import * as THREE from 'three';
 import { buildSeams, buildProgram, programState } from './timeline.js';
 import { computeJointTrack } from './motion.js';
 import { RIG } from './rig.js';
+import { sheerY, openingHalf } from './hullform.js';
 const seams = buildSeams();
 const prog = buildProgram(seams);
-const tr = computeJointTrack(prog, seams, 114);
-const stats = {};
-const thr = +process.argv[2] || 1e9; let c = 0;
+const tr = computeJointTrack(prog, seams, prog.duration, 1 / 60);
+console.log('naden', seams.length, 'programmaduur', prog.duration.toFixed(1), 's');
+const Y = new THREE.Vector3(0, 1, 0);
+const stats = {}; let hits = 0; const thr = +process.argv[2] || 1e9; let c = 0;
 for (let i = 1; i < tr.n - 1; i++) {
   const t = i * tr.dt;
-  const st = t >= 46 ? programState(prog, seams, t) : null;
-  const key = (t < 46 ? 'pre' : t < 68 ? 'S4' : 'S5') + ':' + (st ? st.seg.type : 'park');
-  const S = stats[key] ??= { n: 0, maxRate: 0, at: 0, j: 0, maxEy: -9, eyAt: 0 };
+  const st = programState(prog, seams, t);
+  const key = st ? st.seg.type : 'home';
+  const S = stats[key] ??= { n: 0, maxRate: 0, at: 0, unreach: 0 };
   S.n++;
   const q = Array.from(tr.Q.slice(i * 6, i * 6 + 6)), p = Array.from(tr.Q.slice(i * 6 - 6, i * 6));
-  const rates = q.slice(0, 5).map((v, k) => Math.abs(v - p[k]) / tr.dt);
-  const r = Math.max(...rates);
-  if (r > S.maxRate) { S.maxRate = r; S.at = t; S.j = rates.indexOf(r); }
+  const r = Math.max(...q.slice(0, 5).map((v, k) => Math.abs(v - p[k]) / tr.dt));
+  if (r > S.maxRate) { S.maxRate = r; S.at = t; }
   const gx = tr.AX[i * 3], cz = tr.AX[i * 3 + 1], by = tr.AX[i * 3 + 2];
-  const el = new THREE.Vector3(RIG.a1 + RIG.L2 * Math.cos(q[1]), -RIG.h1 + RIG.L2 * Math.sin(q[1]), 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), q[0]).add(new THREE.Vector3(gx, by, cz));
-  const hit = Math.abs(el.x - gx) < 0.36 && el.y > 2.78;
-  if (hit) { S.maxEy = Math.max(S.maxEy, el.y); S.eyAt = t; }
-  if ((r > thr) && c++ < 30) console.log(t.toFixed(3), key, st?.seg.seam, 'j' + rates.indexOf(r), r.toFixed(1), q.map(v => v.toFixed(2)).join(','));
+  const base = new THREE.Vector3(gx, by, cz);
+  const sh = new THREE.Vector3(RIG.a1, -RIG.h1, 0).applyAxisAngle(Y, q[0]).add(base);
+  const el = new THREE.Vector3(RIG.a1 + RIG.L2 * Math.cos(q[1]), -RIG.h1 + RIG.L2 * Math.sin(q[1]), 0).applyAxisAngle(Y, q[0]).add(base);
+  const a = q[1] + q[2];
+  const wr = el.clone().add(new THREE.Vector3(RIG.L3 * Math.cos(a), RIG.L3 * Math.sin(a), 0).applyAxisAngle(Y, q[0]));
+  const pts = [];
+  for (let k = 0; k <= 6; k++) pts.push(sh.clone().lerp(el, k / 6), el.clone().lerp(wr, k / 6));
+  let hit = null;
+  for (const P of pts) {
+    if (P.y > sheerY(P.x) - 0.09 && Math.abs(P.z) > openingHalf(P.x) - 0.08) hit = 'dek';
+    if (Math.abs(P.x - gx) < 0.36 && P.y > RIG.girderY0 - 0.1) hit = 'portaal';
+  }
+  if (hit) { hits++; if (process.env.ALL || c++ < 12) console.log('BOTSING', hit, t.toFixed(2), key, st?.seg.seam, seams[st?.seg.seam]?.x, seams[st?.seg.seam]?.side, 'u', (st?.u ?? 0).toFixed(2), 'tipY', st?.tip.y.toFixed(2), 'tipZ', st?.tip.z.toFixed(2), 'by', by.toFixed(2), 'cz', cz.toFixed(2)); }
 }
-for (const [k, S] of Object.entries(stats)) console.log(k.padEnd(16), 'n', S.n, 'maxRate', S.maxRate.toFixed(1), 'j' + S.j, '@', S.at.toFixed(2), 'girderHitMaxY', S.maxEy.toFixed(2), '@', S.eyAt.toFixed(2));
-// hits detail
-for (let i = 1; i < tr.n - 1; i++) {
-  const t = i * tr.dt; if (t < 90) continue;
-  const q = Array.from(tr.Q.slice(i * 6, i * 6 + 6));
-  const gx = tr.AX[i * 3], cz = tr.AX[i * 3 + 1], by = tr.AX[i * 3 + 2];
-  const el = new THREE.Vector3(RIG.a1 + RIG.L2 * Math.cos(q[1]), -RIG.h1 + RIG.L2 * Math.sin(q[1]), 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), q[0]).add(new THREE.Vector3(gx, by, cz));
-  if (Math.abs(el.x - gx) < 0.36 && el.y > 2.78 && (i % 3 == 0)) { const st = programState(prog, seams, t); console.log('HIT', t.toFixed(2), st.seg.type, st.seg.seam, seams[st.seg.seam]?.x, 'by', by.toFixed(2), 'q', q.map(v=>v.toFixed(2)).join(','), 'el', el.toArray().map(v=>v.toFixed(2)).join(',')); }
-}
+for (const [k, S] of Object.entries(stats)) console.log(k.padEnd(10), 'n', S.n, 'max gewrichtssnelheid', S.maxRate.toFixed(2), 'rad/s @', S.at.toFixed(1));
+console.log('botsingen (samples):', hits);

@@ -66,7 +66,31 @@ export function inwardNormal(x, part) {
 export const FRAME_SPACING = 0.6;
 export const STATIONS = [];
 for (let i = 1; i <= 22; i++) STATIONS.push(+(i * FRAME_SPACING).toFixed(2));
-export const BULKHEADS = [3.0, 7.2, 10.8];
+export const BULKHEADS = [1.2, 7.8, 10.8];
+
+// Dekopening (ruim) waarin het robotframe staat – vorm volgens de rode lijn
+export const OPENING = { xa: 1.2, xf: 7.8, wa: 1.35, wf: 1.1, r: 0.22 };
+/** Halve breedte van de dekopening op langspositie x (0 buiten de opening). */
+export function openingHalf(x) {
+  const { xa, xf, wa, wf } = OPENING;
+  if (x < xa || x > xf) return 0;
+  const u = (x - xa) / (xf - xa);
+  return wa + (wf - wa) * Math.pow(u, 1.6);
+}
+/** Omtrek van de dekopening als polygoon [x, z] (tegen de klok in, van bovenaf gezien). */
+export function openingOutline(n = 40) {
+  const { xa, xf, r } = OPENING;
+  const pts = [];
+  const arc = (cx, cz, a0, a1) => { for (let i = 0; i <= 8; i++) { const a = a0 + (a1 - a0) * (i / 8); pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } };
+  // stuurboordzijde van achter naar voor
+  arc(xa + r, openingHalf(xa + r) - r, Math.PI, Math.PI / 2);
+  for (let i = 1; i < n; i++) { const x = xa + r + (xf - xa - 2 * r) * (i / n); pts.push([x, openingHalf(x)]); }
+  arc(xf - r, openingHalf(xf - r) - r, Math.PI / 2, 0);
+  arc(xf - r, -openingHalf(xf - r) + r, 0, -Math.PI / 2);
+  for (let i = n - 1; i > 0; i--) { const x = xa + r + (xf - xa - 2 * r) * (i / n); pts.push([x, -openingHalf(x)]); }
+  arc(xa + r, -openingHalf(xa + r) + r, -Math.PI / 2, -Math.PI);
+  return pts;
+}
 export const isBulkhead = (x) => BULKHEADS.some((b) => Math.abs(b - x) < 1e-6);
 export const PLATE_T = 0.008; // spantdikte (visueel)
 

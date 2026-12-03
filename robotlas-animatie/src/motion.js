@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { programState, parkTarget, preAxes, ease5, clamp01, lerp } from './timeline.js';
-import { solveIKContinuous } from './rig.js';
+import { programState, parkTarget, HOME, ease5, clamp01, lerp } from './timeline.js';
+import { solveIKContinuous, refitWrist } from './rig.js';
 
 /**
  * Berekent vooraf het volledige gewrichtsverloop (deterministisch, continu).
@@ -21,7 +21,7 @@ export function computeJointTrack(prog, seams, duration, dt = 1 / 120) {
     let q;
     let axes;
     if (!st) {
-      axes = preAxes(Math.min(t, prog.segs[0].t0));
+      axes = HOME;
       const p = parkTarget(axes);
       q = solveIKContinuous(v.set(axes.gx, axes.by, axes.cz), p.tip, p.dir, prev).q;
     } else if (st.seg.type === 'travel' && st.u < 1) {
@@ -39,6 +39,12 @@ export function computeJointTrack(prog, seams, duration, dt = 1 / 120) {
     } else {
       axes = st.axes;
       q = solveIKContinuous(v.set(axes.gx, axes.by, axes.cz), st.tip, st.dir, prev).q;
+      // polssingulariteit: draaisnelheid as 4 begrenzen (max. 2,5 rad/s)
+      const maxStep = 2.5 * dt;
+      if (prev && Math.abs(q[3] - prev[3]) > maxStep) {
+        q[3] = prev[3] + Math.sign(q[3] - prev[3]) * maxStep;
+        refitWrist(q, st.dir);
+      }
     }
     Q.set(q, i * 6);
     AX[i * 3] = axes.gx; AX[i * 3 + 1] = axes.cz; AX[i * 3 + 2] = axes.by;

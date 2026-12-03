@@ -1,16 +1,6 @@
 import * as THREE from 'three';
-import { hullPoint, inwardNormal, STATIONS, PLATE_T, keelY, sheerY } from './hullform.js';
+import { hullPoint, inwardNormal, STATIONS, PLATE_T, OPENING } from './hullform.js';
 import { RIG } from './rig.js';
-
-export const SCENES = [
-  { id: 1, t0: 0, t1: 14, title: 'Overzicht', sub: 'Het 14,00 m aluminium casco wordt op het bouwbed in de productiehal geplaatst.' },
-  { id: 2, t0: 14, t1: 32, title: 'Bouwframe', sub: 'Het stalen bouw- en robotframe wordt op het casco gezet en per spant vastgebout.' },
-  { id: 3, t0: 32, t1: 46, title: 'Robotinstallatie', sub: 'Laag portaal op rails over de volle lengte, met dwarsslede, Z-as en 6-assige lasrobot.' },
-  { id: 4, t0: 46, t1: 68, title: 'Lasproces', sub: 'De robot positioneert zich tussen de spanten en last de hoeknaad spant – bodemplaat.' },
-  { id: 5, t0: 68, t1: 100, title: 'Volledig productieproces', sub: 'Spant voor spant, van achter naar voren, afwisselend stuurboord en bakboord.' },
-  { id: 6, t0: 100, t1: 114, title: 'Eindbeeld', sub: 'Eén systeem: het frame borgt de maatvoering én positioneert de robot.' },
-];
-export const DURATION = 114;
 
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const ease5 = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (6 * u - 15) + 10));
@@ -21,11 +11,20 @@ export { ease, ease5, clamp01, lerp };
 // ---------- Lasnaden ----------
 // Per spant twee doorlopende hoeknaden aan de achterzijde van het spant:
 // stuurboord kiel -> knik -> gangboord, bakboord gangboord -> knik -> kiel.
+/** Vlakken in het ruim: achterschot, spanten, voorschot. */
+export const HOLD_PLANES = [OPENING.xa, ...STATIONS.filter((x) => x > OPENING.xa + 1e-6 && x < OPENING.xf - 1e-6), OPENING.xf];
+
 export function buildSeams() {
   const seams = [];
-  const X = new THREE.Vector3(1, 0, 0);
-  for (const x of STATIONS) {
-    const xc = x - PLATE_T / 2;
+  const list = [];
+  for (let i = 0; i < HOLD_PLANES.length - 1; i++) {
+    // per vak: voorzijde van het achterste spant, dan achterzijde van het voorste spant
+    list.push({ x: HOLD_PLANES[i], face: -1 }, { x: HOLD_PLANES[i + 1], face: 1 });
+  }
+  for (const { x, face } of list) {
+    // face 1 = achterzijde (toorts kijkt naar voren), -1 = voorzijde (toorts kijkt naar achteren)
+    const X = new THREE.Vector3(face, 0, 0);
+    const xc = x - face * PLATE_T / 2;
     for (const side of [1, -1]) {
       const pts = [], nrm = [], partOf = [];
       const pc = hullPoint(xc, 'bottom', 1, 1);
@@ -48,7 +47,7 @@ export function buildSeams() {
         return acc.normalize();
       });
       let P = pts.map((p, i) => p.clone().addScaledVector(N[i], 0.006).addScaledVector(X, -0.006));
-      if (side < 0) { P = P.reverse(); N = N.reverse(); partOf.reverse(); }
+      // beide boorden van kiel naar boven (stijgend lassen)
       const dirs = P.map((p, i) => {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
         const tr = b.clone().sub(a).normalize();
@@ -58,10 +57,10 @@ export function buildSeams() {
       const cum = [0];
       for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
       const length = cum[cum.length - 1];
-      const iKnik = side > 0 ? NB : NS;
+      const iKnik = NB;
       const uKnik = cum[iKnik] / length;
       const midB = pts[Math.floor(NB / 2)], midS = pts[NB + 1 + Math.floor(NS / 2)];
-      seams.push({ x, side, pts: P, dirs, cum, length, uKnik, iKnik, midB, midS, curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
+      seams.push({ x, face, side, pts: P, dirs, cum, length, uKnik, iKnik, midB, midS, curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
     }
   }
   return seams;
@@ -84,75 +83,62 @@ function byFor(gx, cz, seam, i) {
   const dy = Math.sqrt(Math.max(0.04, reach * reach - horiz * horiz));
   return Math.max(RIG.byMin, Math.min(RIG.byMax, wc.y + RIG.h1 + dy));
 }
-const gxFor = (seam) => Math.max(RIG.gxMin, Math.min(RIG.gxMax, seam.x - (seam.x > 12.9 ? 1.6 : seam.x > 11.5 ? 1.2 : 0.9)));
+const gxFor = (seam) => {
+  // robot een vak verder dan de las; bij de schotten (rand van de opening) in hetzelfde vak
+  let g = seam.x - seam.face * 0.9;
+  if (g < OPENING.xa + 0.45 || g > OPENING.xf - 0.45) g = seam.x - seam.face * 0.55;
+  return Math.max(RIG.gxMin, Math.min(RIG.gxMax, g));
+};
 function axesBottom(seam) {
-  const gx = gxFor(seam), cz = seam.side * 0.5;
-  const i = seam.side > 0 ? Math.floor(seam.iKnik / 2) : seam.pts.length - 1 - Math.floor((seam.pts.length - 1 - seam.iKnik) / 2);
+  const gx = gxFor(seam), cz = -seam.side * 0.15;
+  const i = Math.floor(seam.iKnik / 2);
   return { gx, cz, by: byFor(gx, cz, seam, i) };
 }
 function axesSide(seam) {
-  const gx = gxFor(seam), cz = seam.side * 0.95;
-  const i = seam.side > 0 ? Math.floor((seam.iKnik + seam.pts.length - 1) / 2) : Math.floor(seam.iKnik / 2);
-  return { gx, cz, by: byFor(gx, cz, seam, i) };
+  // zijhuid tot onder het dek: Z-as diep uitgeschoven, slede ver naar het boord
+  const gx = gxFor(seam), cz = seam.side * 1.05;
+  return { gx, cz, by: Math.max(RIG.byMin, Math.min(RIG.byMax, seam.midS.y + 0.45)) };
 }
 /** Assen tijdens het lassen: gecoördineerd meebewegen rond de knik. */
 export function weldAxes(seam, u) {
   const A = axesBottom(seam), B = axesSide(seam);
-  let w = ease(clamp01((u - (seam.uKnik - 0.18)) / 0.36));
-  if (seam.side < 0) w = 1 - w;
+  const w = ease(clamp01((u - (seam.uKnik - 0.18)) / 0.36));
   return { gx: lerp(A.gx, B.gx, w), cz: lerp(A.cz, B.cz, w), by: lerp(A.by, B.by, w) };
 }
 
-/** Parkeerstand: gestrekte arm naar voren, ruim boven de dwarsjukken. */
+/** Rustpositie: robot boven het ruim, arm naar beneden gevouwen. */
+export const HOME = { gx: 1.4, cz: 0, by: RIG.byMax };
 export function parkTarget(axes) {
   const base = new THREE.Vector3(axes.gx, axes.by, axes.cz);
-  const d = new THREE.Vector3(1, -0.3, 0).normalize();
-  const wc = base.clone().add(new THREE.Vector3(RIG.a1 + 1.83, -RIG.h1 + 0.1, 0));
-  return { tip: wc.addScaledVector(d, RIG.Lt), dir: d };
+  const d = new THREE.Vector3(0.35, -1, 0).normalize();
+  return { tip: base.clone().add(new THREE.Vector3(0.95, -1.35, 0)), dir: d };
 }
 
-// ---------- Programma (volgorde van bewegingen) ----------
+// ---------- Programma (volgorde van bewegingen), herhaalt zich ----------
 export function buildProgram(seams) {
   const segs = [];
-  let t = 46;
-  const park0 = { gx: 0.1, cz: 0, by: RIG.byMax };
-  const p0 = parkTarget(park0);
-  let state = { axes: park0, tip: p0.tip, dir: p0.dir };
-
+  let t = 0;
+  const p0 = parkTarget(HOME);
+  let state = { axes: HOME, tip: p0.tip, dir: p0.dir };
   const push = (dur, to, type, seamIdx = -1) => {
     segs.push({ t0: t, t1: t + dur, from: state, to, type, seam: seamIdx });
-    t += dur;
-    state = to;
+    t += dur; state = to;
   };
-  const doSeam = (k, d) => {
-    const s = seams[k];
+  t = 1.0;
+  seams.forEach((s, k) => {
     const a0 = weldAxes(s, 0), a1 = weldAxes(s, 1);
     const d0 = s.dirs[0], d1 = s.dirs[s.dirs.length - 1];
     const start = s.pts[0], end = s.pts[s.pts.length - 1];
-    push(d[0], { axes: a0, tip: start.clone().addScaledVector(d0, -0.3), dir: d0 }, 'travel', k);
-    push(d[1], { axes: a0, tip: start.clone(), dir: d0 }, 'approach', k);
-    push(d[2], { axes: a1, tip: end.clone(), dir: d1 }, 'weld', k);
-    push(d[3], { axes: a1, tip: end.clone().addScaledVector(d1, -0.3), dir: d1 }, 'retract', k);
-  };
-
-  // Scène 4: twee naden in detail
-  doSeam(0, [3.2, 1.4, 9.0, 1.0]);
-  doSeam(1, [2.0, 0.8, 4.0, 0.6]);
-  // Scène 5: rest in tijdsverloop
-  t = SCENES[4].t0;
-  const startIdx = segs.length;
-  for (let k = 2; k < seams.length; k++) doSeam(k, [seams[k].x !== seams[k - 1].x ? 1.3 : 1.0, 0.3, seams[k].length * 0.9, 0.3]);
-  const T0 = SCENES[4].t0, T1 = SCENES[4].t1 - 2.2;
-  const scale = (T1 - T0) / (t - T0);
-  for (let i = startIdx; i < segs.length; i++) {
-    segs[i].t0 = T0 + (segs[i].t0 - T0) * scale;
-    segs[i].t1 = T0 + (segs[i].t1 - T0) * scale;
-  }
-  t = T1 + 0.2;
-  const parkEnd = { gx: RIG.gxMax, cz: 0, by: RIG.byMax };
-  const pe = parkTarget(parkEnd);
-  push(1.8, { axes: parkEnd, tip: pe.tip, dir: pe.dir }, 'travel');
-  return { segs, timeScale5: scale };
+    const far = Math.abs(state.axes.gx - a0.gx) > 0.05;
+    push(far ? 2.6 : 2.0, { axes: a0, tip: start.clone().addScaledVector(d0, -0.3), dir: d0 }, 'travel', k);
+    push(0.9, { axes: a0, tip: start.clone(), dir: d0 }, 'approach', k);
+    push(s.length * 2.2, { axes: a1, tip: end.clone(), dir: d1 }, 'weld', k);
+    push(0.7, { axes: a1, tip: end.clone().addScaledVector(d1, -0.3), dir: d1 }, 'retract', k);
+  });
+  const pe = parkTarget(HOME);
+  push(4.0, { axes: HOME, tip: pe.tip, dir: pe.dir }, 'travel');
+  t += 2.0;
+  return { segs, duration: t };
 }
 
 /** Staat van assen + gereedschapsdoel op tijd t (alleen binnen het programma). */
@@ -187,20 +173,3 @@ export function programState(prog, seams, t) {
   return { axes, tip, dir, arc: false, seg, u };
 }
 
-/** Assen tijdens scène 1–3 (robot in parkeerstand). */
-export function preAxes(t) {
-  const park = { gx: RIG.gxMin + 0.05, cz: 0, by: RIG.byMax };
-  if (t < 33) return park;
-  // 33-35 stil, 35-40 naar voren, 40-42.5 slede + Z demo, 42.5-45.5 terug
-  const g0 = park.gx, g1 = 10.0;
-  let gx = g0, cz = 0, by = RIG.byMax;
-  if (t < 35) gx = g0;
-  else if (t < 40) gx = lerp(g0, g1, ease5((t - 35) / 5));
-  else if (t < 42.6) {
-    gx = g1;
-    const u = (t - 40) / 2.6;
-    cz = Math.sin(u * Math.PI * 2) * 1.2 * Math.sin(u * Math.PI);
-    by = RIG.byMax - 0.45 * Math.sin(Math.PI * clamp01((u - 0.15) / 0.7));
-  } else gx = lerp(g1, 0.1, ease5((t - 42.6) / 3.2));
-  return { gx, cz, by };
-}

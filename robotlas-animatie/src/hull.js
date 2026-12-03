@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   L, section, hullPoint, inwardNormal, halfBeam, sheerY, keelY, chineHalf,
-  STATIONS, BULKHEADS, isBulkhead, PLATE_T, floorTop,
+  STATIONS, BULKHEADS, isBulkhead, PLATE_T, floorTop, OPENING, openingHalf, openingOutline,
 } from './hullform.js';
 
 /** Huidvlak (bodem of zijde, één boordzijde) als raster. */
@@ -65,7 +65,7 @@ function lineAt(a, b, y) {
 /** Spant met wrang: buitencontour = huid, binnen: webhoogte op zij, vlakke wrangbovenkant. */
 function frameShape(x) {
   const { K, C, S } = section(x);
-  const d = 0.11;
+  const d = 0.16;
   const n = inwardNormal(x, 'side');
   const Ci = [C[0] + n[0] * d, C[1] + n[1] * d];
   const Si = [S[0] + n[0] * d, S[1] + n[1] * d];
@@ -131,19 +131,6 @@ export function buildHull(M) {
     const m = sectionMesh(sh, -0.005, 0.01, M.alu);
     g.add(m);
   }
-  // Gangboordrand: horizontale strip + verdikking
-  for (const side of [1, -1]) {
-    const pts = [], off = [];
-    for (let i = 0; i <= 140; i++) {
-      const x = (i / 140) * (L - 0.05);
-      pts.push([x, sheerY(x), side * halfBeam(x)]);
-      off.push([0, 0, -side * Math.min(0.07, halfBeam(x))]);
-    }
-    const m = new THREE.Mesh(ribbon(pts, off), M.aluFrame);
-    m.castShadow = true;
-    g.add(m);
-  }
-
   // Spanten en schotten
   const framesGroup = new THREE.Group();
   for (const x of STATIONS) {
@@ -163,6 +150,14 @@ export function buildHull(M) {
         st.castShadow = true;
         framesGroup.add(st);
       }
+      for (const yy of [0.75, 1.3]) {
+        const { C: Cc, S: Ss } = section(x);
+        const hw = Cc[0] + (Ss[0] - Cc[0]) * Math.max(0, (yy - Cc[1]) / (Ss[1] - Cc[1])) - 0.02;
+        if (yy < Cc[1] + 0.05) continue;
+        const hs = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.07, hw * 2), M.aluFrame);
+        hs.position.set(x - 0.04, yy, 0); hs.castShadow = true;
+        framesGroup.add(hs);
+      }
     } else {
       framesGroup.add(sectionMesh(frameShape(x), x, PLATE_T, M.aluFrame));
     }
@@ -171,9 +166,11 @@ export function buildHull(M) {
 
   // Langsverbanden: bodemlangsspanten en zijstringer
   const stringerDefs = [
-    { part: 'bottom', s: 0.36, h: 0.09 },
-    { part: 'bottom', s: 0.72, h: 0.09 },
-    { part: 'side', s: 0.48, h: 0.075 },
+    { part: 'bottom', s: 0.27, h: 0.12 },
+    { part: 'bottom', s: 0.53, h: 0.12 },
+    { part: 'bottom', s: 0.79, h: 0.12 },
+    { part: 'side', s: 0.3, h: 0.1 },
+    { part: 'side', s: 0.62, h: 0.1 },
   ];
   for (const side of [1, -1]) {
     for (const d of stringerDefs) {
@@ -243,30 +240,98 @@ export function buildHull(M) {
   }
   g.add(seamGroup);
 
-  // Tijdelijke aluminium bevestigingslippen op het gangboord (per spantpositie)
-  const lugs = [];
-  const lugGeo = new THREE.BoxGeometry(0.16, 0.16, 0.012);
+  // ---------- Dek met ruimopening ----------
+  const deck = buildDeck(M);
+  g.add(deck);
+
+  // Dekspanten (staande spanten op het dek, langs beide boorden)
+  const dfGroup = new THREE.Group();
   for (const x of STATIONS) {
-    if (x > 12.7) continue;
+    const zo = halfBeam(x) - 0.02;
+    if (zo < 0.75) continue;
+    const zi = zo - 0.4;
+    const h = 0.85;
+    const sh = new THREE.Shape();
+    sh.moveTo(zi + 0.06, 0); sh.lineTo(zo, 0); sh.lineTo(zo, h); sh.lineTo(zi + 0.1, h);
+    sh.lineTo(zi, h - 0.1); sh.lineTo(zi, 0.08); sh.quadraticCurveTo(zi, 0, zi + 0.06, 0); sh.closePath();
+    // uitsparing onder voor de lasnaad + lichtgaten
+    for (const [hz, hy, hr] of [[zo - 0.2, 0.28, 0.085], [zo - 0.2, 0.6, 0.07]]) {
+      const hp = new THREE.Path(); hp.absarc(hz, hy, hr, 0, Math.PI * 2, true); sh.holes.push(hp);
+    }
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: false, curveSegments: 14 });
     for (const side of [1, -1]) {
-      const lug = new THREE.Mesh(lugGeo, M.aluFrame);
-      const z = side * (halfBeam(x) - 0.03);
-      lug.position.set(x, sheerY(x) + 0.075, z);
-      lug.castShadow = true;
-      g.add(lug);
-      lugs.push({ x, side, z, y: sheerY(x) + 0.075, mesh: lug });
+      const m = new THREE.Mesh(geo, M.aluFrame);
+      m.rotation.y = -Math.PI / 2;
+      if (side < 0) { m.scale.x = -1; }
+      m.position.set(x + 0.004, sheerY(x) + 0.006, 0);
+      m.castShadow = m.receiveShadow = true;
+      dfGroup.add(m);
     }
   }
-  // Hijsogen voor plaatsing (4x)
-  const liftPts = [], eyes = [];
-  for (const x of [1.8, 10.2]) for (const side of [1, -1]) {
-    const eye = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 16), M.aluFrame);
-    eye.position.set(x + 0.3, sheerY(x) + 0.07, side * (halfBeam(x) - 0.12));
-    g.add(eye); eyes.push(eye);
-    liftPts.push(eye.position.clone());
-  }
+  g.add(dfGroup);
 
-  return { group: g, lugs, liftPts, eyes };
+  return { group: g };
+}
+
+function buildDeck(M) {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape();
+  const N = 70;
+  const xEnd = L - 0.06;
+  shape.moveTo(0, -halfBeam(0));
+  for (let i = 0; i <= N; i++) { const x = (i / N) * xEnd; shape.lineTo(x, halfBeam(x)); }
+  for (let i = N; i >= 0; i--) { const x = (i / N) * xEnd; shape.lineTo(x, -halfBeam(x)); }
+  const hole = new THREE.Path(openingOutline().map(([x, z]) => new THREE.Vector2(x, z)));
+  shape.holes.push(hole);
+  const geo = new THREE.ShapeGeometry(shape, 24);
+  // shape (x, y=z) -> deck (x, sheerY, z), extra hulpregels voor de zeeg
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getY(i);
+    pos.setXYZ(i, x, sheerY(x) + 0.004, z);
+  }
+  geo.computeVertexNormals();
+  const deck = new THREE.Mesh(geo, M.alu);
+  deck.receiveShadow = deck.castShadow = true;
+  g.add(deck);
+  // dekrand rond de opening (randplaat naar beneden)
+  const ol = openingOutline();
+  const pts = [], off = [];
+  for (const [x, z] of [...ol, ol[0]]) { pts.push([x, sheerY(x) + 0.004, z]); off.push([0, -0.16, 0]); }
+  g.add(new THREE.Mesh(ribbon(pts, off), M.aluFrame));
+  // naadlassen op het dek (plaatnaden)
+  const weld = M.weldDone;
+  const strip = (x0, x1, z) => {
+    const ps = [];
+    for (let i = 0; i <= 16; i++) {
+      const x = x0 + (x1 - x0) * (i / 16);
+      if (Math.abs(z) > halfBeam(x) - 0.02) continue;
+      ps.push(new THREE.Vector3(x, sheerY(x) + 0.008, z));
+    }
+    if (ps.length > 2) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ps), 32, 0.007, 4, false), weld));
+  };
+  const cross = (x) => {
+    const hb = halfBeam(x) - 0.03, w = openingHalf(x);
+    const segs = w > 0 ? [[-hb, -w - 0.02], [w + 0.02, hb]] : [[-hb, hb]];
+    for (const [a, b] of segs) {
+      const curve = new THREE.LineCurve3(new THREE.Vector3(x, sheerY(x) + 0.008, a), new THREE.Vector3(x, sheerY(x) + 0.008, b));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 2, 0.007, 4, false), weld));
+    }
+  };
+  for (const z of [-1.55, 1.55]) strip(0.05, 12.6, z);
+  for (const z of [-0.55, 0.55]) { strip(0.05, OPENING.xa - 0.05, z); strip(OPENING.xf + 0.05, 13.2, z); }
+  for (const x of [0.6, 3.6, 6.0, 8.4, 10.2, 11.8]) cross(x);
+  // luiken in het voordek
+  const hatchMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.9 });
+  for (const [x, z, w, d] of [[8.9, 0, 0.9, 0.7], [10.6, -0.45, 0.6, 0.55], [10.6, 0.45, 0.6, 0.55], [12.0, 0, 0.5, 0.45]]) {
+    const hm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, d), hatchMat);
+    hm.position.set(x, sheerY(x) + 0.006, z);
+    g.add(hm);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.006, d + 0.06), weld);
+    rim.position.set(x, sheerY(x) + 0.005, z);
+    g.add(rim);
+  }
+  return g;
 }
 
 /** Bouwbed (lage bok-constructie onder het casco). */

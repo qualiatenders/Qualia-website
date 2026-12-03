@@ -27,8 +27,12 @@
   #sceneNo { font-size:11.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--acc); font-weight:600; }
   #sceneTitle { font-size:28px; font-weight:600; margin:2px 0 4px; }
   #sceneSub { font-size:14.5px; color:#dfe2e5; }
-  #counter { position:absolute; right:26px; top:78px; padding:12px 16px; background:var(--panel); border-left:2px solid var(--acc); font-size:13px; transition:opacity .3s; opacity:0; line-height:1.7; }
-  #counter span { display:inline-block; width:118px; color:var(--mute); }
+  #counter { position:absolute; right:26px; top:78px; padding:12px 16px; background:var(--panel); border-left:2px solid var(--acc); font-size:13px; line-height:1.75; min-width:300px; }
+  #counter span { display:inline-block; width:82px; color:var(--mute); }
+  #counter i.on { font-style:normal; color:#9fd0ff; font-weight:600; }
+  .btn.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  #hint { color:var(--mute); font-size:12px; margin-top:8px; }
+  @media (max-width:700px){ #counter{ left:12px; right:12px; top:64px; min-width:0; font-size:12px } #hud{padding:12px} #controls{padding:10px 12px} }
   #counter b { font-size:17px; color:#fff; }
   #counter em { color:var(--mute); font-size:11.5px; font-style:normal; letter-spacing:.06em; text-transform:uppercase; }
   #note { position:absolute; right:26px; top:78px; padding:8px 12px; background:var(--panel); font-size:12px; color:var(--mute); opacity:0; transition:opacity .3s; }
@@ -45,7 +49,7 @@
   #bar .tick { position:absolute; top:-3px; width:1px; height:12px; background:rgba(255,255,255,.5); }
   #time { font-variant-numeric:tabular-nums; color:var(--mute); font-size:12px; width:86px; text-align:right; }
   body.render #controls { display:none; }
-  body.render #caption { bottom:42px; }
+
   body.free #caption, body.free #labels, body.free #leaders, body.free #counter, body.free #note { display:none; }
   #proposal { position:absolute; top:0; right:0; bottom:0; width:min(640px, 100%); background:#f4f3ef; color:#1b1d20; overflow:auto; padding:30px 34px 60px; transform:translateX(105%); transition:transform .35s ease; box-shadow:-10px 0 40px rgba(0,0,0,.4); }
   body.show-proposal #proposal { transform:none; }
@@ -64,25 +68,27 @@
 <body>
 <div id="stage">
   <canvas id="c"></canvas>
-  <svg id="leaders"></svg>
-  <div id="labels"></div>
   <div id="hud">
-    <div id="brand">Conceptstudie · geautomatiseerde aluminium scheepsbouw<b>Geïntegreerd bouw- en robotlasframe</b></div>
+    <div id="brand">Conceptstudie · geautomatiseerde aluminium scheepsbouw<b>Robotlasinstallatie in het ruim – lasproces</b></div>
     <div><button class="btn" id="proposalBtn" style="pointer-events:auto">Constructievoorstel</button></div>
   </div>
   <div id="counter"></div>
-  <div id="note">Lassnelheid versneld weergegeven</div>
-  <div id="caption"><div id="sceneNo"></div><div id="sceneTitle"></div><div id="sceneSub"></div></div>
-  <div id="fade"></div>
   <div id="controls">
-    <div id="chapters"></div>
     <div id="row">
-      <button class="btn" id="play">❚❚</button>
+      <button class="btn" id="play" aria-label="Afspelen/pauzeren">❚❚</button>
       <div id="bar"><div id="barFill"></div></div>
       <div id="time"></div>
-      <button class="btn" id="free">Vrije camera</button>
+      <button class="btn" data-speed="1">1×</button>
+      <button class="btn on" data-speed="3">3×</button>
+      <button class="btn" data-speed="10">10×</button>
+    </div>
+    <div id="row2" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn" id="overview">Overzicht</button>
+      <button class="btn" id="aim">Richt op toorts</button>
+      <button class="btn" id="follow">Volg toorts</button>
       <button class="btn" id="export">3D-model (.glb)</button>
     </div>
+    <div id="hint">Vrije camera: slepen = draaien · scrollen/knijpen = zoomen · rechts slepen of twee vingers = verschuiven</div>
   </div>
   <aside id="proposal">
     <button id="closeProposal">Sluiten</button>
@@ -100,40 +106,39 @@
       <tr><td>Langsverbanden</td><td>middenlangsdrager, 2 bodemlangsspanten + 1 zijstringer per boord</td></tr>
     </table>
 
-    <h3>2 · Geïntegreerd bouw- en robotframe</h3>
+    <h3>2 · Geïntegreerd bouw- en robotframe (op het dek, in de boot)</h3>
     <ul>
-      <li><b>Twee stalen kokerliggers</b> (220 × 260 mm, 13,6 m) liggen net buiten het gangboord, op ±2,32 m uit hart schip.</li>
-      <li><b>Console op elk spant</b> (2 × 22): de console klemt een tijdelijke aluminium lip die op het gangboord is gelast, met 2 × M16. Na het lassen worden de lippen verwijderd en bijgeslepen.</li>
-      <li><b>Isolatieplaat</b> tussen staal en aluminium: geen galvanische besmetting van het aluminium en geen zwerfstroom via het frame. De lasstroom loopt via een eigen massaklem op het casco.</li>
-      <li><b>Dwarsverband</b>: kopjukken achter de spiegel en voor de boeg, plus zwaardere consoles op de drie schotposities, zodat het schot als dwarsverband meewerkt. Er lopen géén liggers dwars over de open romp, dus de robot heeft overal vrije toegang.</li>
-      <li><b>Bouwmal-functie</b>: het frame legt breedte, rechtheid en zeeg van het gangboord vast en voorkomt dat het casco tijdens het lassen vervormt.</li>
-      <li><b>Geen staanders</b>: het frame rust volledig op het casco, en het casco rust op een laag bouwbed.</li>
+      <li>Het casco heeft zijn dek; het frame staat <b>in de boot op het dek</b>, rond de ruimopening. Pas na het lassen wordt de opbouw geplaatst.</li>
+      <li><b>Malring</b> volgens de rode lijn: stalen ring rondom de dekopening (ca. 6,6 × 2,7 m, voor smaller dan achter, afgeronde hoeken), elke 0,3 m op het dek gebout. Houdt de vorm van de opening en het dek tijdens het lassen exact op maat.</li>
+      <li><b>Twee rechte railliggers</b> (200 × 200 mm, 7,5 m) op ±1,48 m uit hart, op voetplaten met 4 bouten per 0,6 m; stelplaten vangen de zeeg van het dek op zodat de rails waterpas liggen.</li>
+      <li>Dwarsliggers voor en achter de opening op het dek; per spant een verbindingsplaat tussen malring en railligger: één stijf geheel.</li>
+      <li>Binnen de dekspanten langs het boord (zoals op de foto) – die blijven vrij.</li>
+      <li>Isolatieplaten onder alle voetplaten: geen contact staal – aluminium.</li>
     </ul>
 
     <h3>3 · Robotinstallatie</h3>
     <table>
-      <tr><td>Rijas X</td><td>profielrail + tandheugel op beide liggers, 12,75 m slag, servo-aandrijving aan beide zijden (gantry-gekoppeld)</td></tr>
-      <tr><td>Portaal</td><td>tweelingligger, ca. 1,2 m boven het gangboord</td></tr>
-      <tr><td>Dwarsslede Y</td><td>± 1,55 m</td></tr>
-      <tr><td>Z-as</td><td>telescopisch, 1,03 m slag, zodat de robot ook diep in de bodem kan lassen</td></tr>
+      <tr><td>Rijas X</td><td>profielrail + tandheugel op beide railliggers, 6,8 m slag over de volle opening, servo-aandrijving aan beide zijden</td></tr>
+      <tr><td>Portaal</td><td>tweelingligger, ca. 0,8 m boven het dek</td></tr>
+      <tr><td>Dwarsslede Y</td><td>± 1,1 m</td></tr>
+      <tr><td>Z-as</td><td>telescopisch, 1,05 m slag: de robot zakt door de opening het ruim in en reikt onder het dek tot aan het boord</td></tr>
       <tr><td>Robot</td><td>6-assig, hangend gemonteerd, reikwijdte ca. 2,0 m, met MIG-laspakket en draadaanvoer op de onderarm</td></tr>
-      <tr><td>Energie</td><td>kabelrups langs de stuurboordligger</td></tr>
+      <tr><td>Energie</td><td>kabelrups langs de bakboord-railligger</td></tr>
     </table>
 
     <h3>4 · Lasvolgorde</h3>
     <ul>
-      <li>Per spant twee doorlopende hoeknaden aan de achterzijde: stuurboord kiel → knik → gangboord, daarna bakboord gangboord → knik → kiel.</li>
-      <li>Steeds afwisselend SB/BB, zodat de krimp symmetrisch blijft.</li>
-      <li>Spant voor spant van achter naar voren. Verplaatsingen gaan als PTP-beweging in gewrichtsruimte, lassen als lineaire beweging van de toorts.</li>
-      <li>MIG-puls, toevoegdraad AlMg5 (5183), toortshoek ca. 45° in de hoek met 10° duwhoek.</li>
+      <li>Per vak tussen twee spanten: voorzijde van het achterste spant en achterzijde van het voorste spant, telkens SB en BB (beide kanten van elk spant gelast).</li>
+      <li>Elke naad doorlopend van kiel via de knik omhoog langs de zijhuid tot onder het dek (stijgend gelast), assen bewegen gecoördineerd mee.</li>
+      <li>Vak voor vak van het achterschot naar het voorschot; 44 naden in totaal.</li>
+      <li>Bewegingen zijn doorgerekend: alle naden bereikbaar, geen botsing van de arm met dek, dekrand of portaal.</li>
+      <li>MIG-puls, AlMg5 (5183). Lassnelheid in de weergave versneld.</li>
     </ul>
 
-    <h3>5 · Open vragen ter bevestiging</h3>
-    <div class="q"><b>A.</b> Bevestiging: tijdelijke lassen-lippen (zoals nu getoond) of bouten door een blijvende gangboordflens?</div>
-    <div class="q"><b>B.</b> Kloppen spantafstand (600 mm), aantal schotten en de rompmaten met het werkelijke ontwerp? Dan neem ik de definitieve lijnen over.</div>
-    <div class="q"><b>C.</b> Moeten ook de voorzijdes van de spanten, de langsverbanden en de huidnaden (ook van buitenaf, na het keren) door dezelfde installatie gelast worden?</div>
-    <div class="q"><b>D.</b> Wordt het frame per bouwnummer hergebruikt? Zo ja: in segmenten (bijv. 3 × 4,5 m) met flensverbindingen, verstelbaar voor andere rompbreedtes?</div>
-    <div class="q"><b>E.</b> Maximaal toelaatbare bouwhoogte boven het gangboord (nu ca. 1,2 m portaal + 0,4 m Z-as)?</div>
+    <h3>5 · Open vragen</h3>
+    <div class="q"><b>A.</b> Klopt de positie en maat van de dekopening (nu 1,2 – 7,8 m vanaf de spiegel)?</div>
+    <div class="q"><b>B.</b> Mogen de voetplaten met bouten door het dek (gaten worden later gebruikt/gedicht), of liever klemmen/tijdelijke lippen?</div>
+    <div class="q"><b>C.</b> Moeten ook de langsverbanden en de dekbalken onder het dek door de robot gelast worden?</div>
   </aside>
 </div>
 <script type="module" src="./main.js"></script>

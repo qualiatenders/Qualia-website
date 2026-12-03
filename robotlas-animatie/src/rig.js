@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { halfBeam, sheerY, STATIONS, BULKHEADS } from './hullform.js';
+import { halfBeam, sheerY, STATIONS, OPENING, openingHalf, openingOutline } from './hullform.js';
 
-// Hoogtes (romp-assenstelsel, m)
+// Hoogtes (romp-assenstelsel, m). Het frame staat op het dek, rond de ruimopening.
 export const RIG = {
-  beamZ: 2.32, beamW: 0.22, beamY0: 2.36, beamY1: 2.62,
-  beamX0: -0.6, beamX1: 13.0,
-  railTop: 2.665,
-  truckY0: 2.70, truckY1: 2.90,
-  girderY0: 2.90, girderY1: 3.16,
-  gxMin: -0.35, gxMax: 12.4,
-  czMax: 1.55,
-  byMin: 1.75, byMax: 2.78,
+  beamZ: 1.48, beamW: 0.2, beamY0: 2.08, beamY1: 2.28,
+  beamX0: 0.75, beamX1: 8.25,
+  railTop: 2.325,
+  truckY0: 2.36, truckY1: 2.52,
+  girderY0: 2.52, girderY1: 2.76,
+  housY0: 2.70, housY1: 3.30,
+  gxMin: 1.1, gxMax: 7.9,
+  czMax: 1.1,
+  byMin: 1.35, byMax: 2.40,
   // robot
   h1: 0.30, a1: 0.15, L2: 0.95, L3: 0.95, Lt: 0.40,
 };
@@ -26,190 +27,143 @@ function cyl(r, h, mat, seg = 20) {
   m.castShadow = true;
   return m;
 }
-function hexBolt(M, len) {
-  const g = new THREE.Group();
-  const head = cyl(0.016, 0.011, M.zinc, 6); head.rotation.x = Math.PI / 2; g.add(head);
-  const wash = cyl(0.02, 0.003, M.zinc, 16); wash.rotation.x = Math.PI / 2; wash.position.z = -0.007; g.add(wash);
-  const shank = cyl(0.008, len, M.zinc, 10); shank.rotation.x = Math.PI / 2; shank.position.z = -len / 2; g.add(shank);
-  return g;
-}
-function hexNut(M) {
-  const g = new THREE.Group();
-  const nut = cyl(0.016, 0.014, M.zinc, 6); nut.rotation.x = Math.PI / 2; g.add(nut);
-  const wash = cyl(0.02, 0.003, M.zinc, 16); wash.rotation.x = Math.PI / 2; wash.position.z = 0.0085; g.add(wash);
-  return g;
-}
 
-/** Het geïntegreerde stalen bouw- en robotframe incl. rails, portaal en robot. */
-export function buildRig(M, lugs) {
+/** Het geïntegreerde stalen bouw- en robotframe, op het dek rond de ruimopening gebout. */
+export function buildRig(M) {
   const R = RIG;
   const frame = new THREE.Group(); frame.name = 'bouwframe';
+  const steelParts = [], railParts = [];
   const beamLen = R.beamX1 - R.beamX0, beamCx = (R.beamX0 + R.beamX1) / 2;
   const beamCy = (R.beamY0 + R.beamY1) / 2, beamH = R.beamY1 - R.beamY0;
-  const steelParts = [];
-  const railParts = [];
+  const boltGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.012, 6);
+  const bolts = [];
+  const addBolt = (x, y, z) => bolts.push([x, y, z]);
 
+  // Twee rechte railliggers op het dek
   for (const side of [1, -1]) {
-    // kokerligger (langs)
-    const b = box(beamLen, beamH, R.beamW, M.steel, beamCx, beamCy, side * R.beamZ);
+    const z = side * R.beamZ;
+    const b = box(beamLen, beamH, R.beamW, M.steel, beamCx, beamCy, z);
     frame.add(b); steelParts.push(b);
-    // kopplaten
-    for (const x of [R.beamX0, R.beamX1]) {
-      const p = box(0.02, beamH + 0.04, R.beamW + 0.04, M.steelDark, x, beamCy, side * R.beamZ);
-      frame.add(p);
-    }
-    // geleiderail (profielrail)
-    const rail = box(beamLen - 0.1, 0.045, 0.045, M.rail, beamCx, R.beamY1 + 0.0225, side * R.beamZ);
+    const rail = box(beamLen - 0.1, 0.045, 0.045, M.rail, beamCx, R.beamY1 + 0.0225, z + side * 0.03);
     frame.add(rail); railParts.push(rail);
-    // tandheugel op de buitenzijde
-    const rackZ = side * (R.beamZ + R.beamW / 2 + 0.018);
-    const rack = box(beamLen - 0.1, 0.05, 0.03, M.rail, beamCx, R.beamY1 - 0.005, rackZ);
+    const rackZ = z - side * 0.06;
+    const rack = box(beamLen - 0.1, 0.04, 0.025, M.rail, beamCx, R.beamY1 + 0.02, rackZ);
     frame.add(rack); railParts.push(rack);
     const nT = Math.floor((beamLen - 0.12) / 0.025);
-    const teeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.011, 0.012, 0.03), M.rail, nT);
+    const teeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.011, 0.012, 0.025), M.rail, nT);
     const mtx = new THREE.Matrix4();
-    for (let i = 0; i < nT; i++) {
-      mtx.makeTranslation(R.beamX0 + 0.06 + i * 0.025, R.beamY1 + 0.026, rackZ);
-      teeth.setMatrixAt(i, mtx);
-    }
+    for (let i = 0; i < nT; i++) { mtx.makeTranslation(R.beamX0 + 0.06 + i * 0.025, R.beamY1 + 0.046, rackZ); teeth.setMatrixAt(i, mtx); }
     frame.add(teeth);
-    // kabelrupsgoot aan stuurboord
-    if (side > 0) {
-      const tray = box(beamLen - 0.2, 0.012, 0.16, M.steelDark, beamCx, 2.335, 2.58);
-      frame.add(tray);
-      for (let x = R.beamX0 + 0.3; x < R.beamX1; x += 1.5) {
-        frame.add(box(0.05, 0.1, 0.16, M.steelDark, x, 2.38, 2.53));
-      }
+    // voetplaten met stelplaten naar het (zeeg-volgende) dek, gebout
+    for (let x = R.beamX0 + 0.15; x <= R.beamX1 - 0.1; x += 0.6) {
+      const dy = sheerY(x) + 0.004;
+      const ped = box(0.12, R.beamY0 - dy, 0.12, M.steelDark, x, (R.beamY0 + dy) / 2, z);
+      frame.add(ped);
+      const fp = box(0.26, 0.016, 0.26, M.steel, x, dy + 0.008, z);
+      frame.add(fp);
+      for (const dx of [-0.09, 0.09]) for (const dz of [-0.09, 0.09]) addBolt(x + dx, dy + 0.022, z + dz);
     }
   }
-
-  // Consoles per spantpositie, vastgebout aan de aluminium lippen
-  const consoles = [];
-  for (const lug of lugs) {
-    const { x, side, z: lz, y: ly } = lug;
-    const innerFace = R.beamZ - R.beamW / 2;
-    const clampZ = Math.abs(lz) + 0.006 + 0.004 + 0.006;
-    const armLen = innerFace - clampZ + 0.006;
-    const g = new THREE.Group();
-    // horizontale arm
-    const arm = box(0.1, 0.1, Math.max(armLen, 0.02), M.steel, x, R.beamY0 + 0.05, side * (clampZ + armLen / 2));
-    g.add(arm); steelParts.push(arm);
-    // knieplaat
-    const kneeH = R.beamY0 + 0.1 - (ly - 0.08);
-    const clamp = box(0.2, kneeH, 0.012, M.steel, x, (R.beamY0 + 0.1 + ly - 0.08) / 2, side * clampZ);
-    g.add(clamp); steelParts.push(clamp);
-    // schoorplaat
-    if (armLen > 0.25) {
-      const len = Math.hypot(armLen * 0.7, kneeH * 0.6);
-      const br = box(0.012, 0.08, len, M.steel, x, ly + 0.12 + kneeH * 0.15, side * (clampZ + armLen * 0.35));
-      br.rotation.x = side * Math.atan2(kneeH * 0.6, armLen * 0.7);
-      g.add(br);
-    }
-    // isolatieplaat (geel, voorkomt contact staal-aluminium)
-    const ins = box(0.23, 0.2, 0.004, M.insul, x, ly, side * (Math.abs(lz) + 0.006 + 0.002));
-    g.add(ins);
-    // bouten (2x M16)
-    const bolts = new THREE.Group();
-    const nuts = new THREE.Group();
-    const boltList = [];
-    for (const dx of [-0.045, 0.045]) {
-      const bolt = hexBolt(M, 0.06);
-      bolt.position.set(x + dx, ly + 0.01, side * (clampZ + 0.006 + 0.0055));
-      if (side < 0) bolt.rotation.y = Math.PI;
-      bolts.add(bolt);
-      const nut = hexNut(M);
-      nut.position.set(x + dx, ly + 0.01, side * (Math.abs(lz) - 0.006 - 0.007));
-      if (side < 0) nut.rotation.y = Math.PI;
-      nuts.add(nut);
-      boltList.push({ bolt, nut, z0: bolt.position.z, nz0: nut.position.z });
-    }
-    g.add(bolts, nuts);
-    frame.add(g);
-    consoles.push({ x, side, group: g, bolts: boltList, boltsGroup: bolts, nutsGroup: nuts, ly });
-  }
-
-  // Schotconsoles: zwaardere consoles op de schotposities (4 bouten), het schot werkt als dwarsverband
-  const ties = [];
-  for (const x of BULKHEADS) {
-    for (const side of [1, -1]) {
-      const hb = halfBeam(x), sy = sheerY(x);
-      const plate = box(0.34, 0.02, R.beamZ - hb + 0.12, M.steel, x + 0.09, R.beamY0 - 0.01, side * (hb + (R.beamZ - hb) / 2 - 0.04));
-      frame.add(plate); steelParts.push(plate); ties.push(plate);
-    }
-  }
-  // kop-jukken (achter de spiegel en bij de boeg), op ligger-niveau
+  // Dwarsliggers voor en achter de opening (op het dek)
   for (const x of [R.beamX0 + 0.1, R.beamX1 - 0.1]) {
     const t = box(0.2, beamH, 2 * R.beamZ - R.beamW, M.steel, x, beamCy, 0);
     frame.add(t); steelParts.push(t);
+    for (const zz of [-0.6, 0, 0.6]) {
+      const dy = sheerY(x) + 0.004;
+      frame.add(box(0.1, R.beamY0 - dy, 0.1, M.steelDark, x, (R.beamY0 + dy) / 2, zz));
+      frame.add(box(0.22, 0.016, 0.22, M.steel, x, dy + 0.008, zz));
+      for (const dx of [-0.07, 0.07]) for (const dz of [-0.07, 0.07]) addBolt(x + dx, dy + 0.022, zz + dz);
+    }
   }
-  // hijsogen frame
-  const frameLift = [];
-  for (const x of [2.1, 10.5]) for (const side of [1, -1]) {
-    const e = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 16), M.steelDark);
-    e.position.set(x, R.beamY1 + 0.07, side * R.beamZ); e.rotation.y = Math.PI / 2;
-    frame.add(e); frameLift.push(e.position);
+  // Malring: volgt de omtrek van de dekopening (rode lijn) en houdt de opening op maat
+  const ol = openingOutline(30);
+  const ringOff = 0.07;
+  const ringPts = ol.map(([x, z], i) => {
+    const [xp, zp] = ol[(i - 1 + ol.length) % ol.length], [xn, zn] = ol[(i + 1) % ol.length];
+    let tx = xn - xp, tz = zn - zp; const l = Math.hypot(tx, tz); tx /= l; tz /= l;
+    // buitenwaartse normaal (opening is tegen de klok in vanaf boven -> rechts = buiten)
+    return [x + tz * ringOff, z - tx * ringOff];
+  });
+  for (let i = 0; i < ringPts.length; i++) {
+    const [x0, z0] = ringPts[i], [x1, z1] = ringPts[(i + 1) % ringPts.length];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1e-4) continue;
+    const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+    const seg = box(len + 0.01, 0.1, 0.09, M.steel, xm, sheerY(xm) + 0.054, zm);
+    seg.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+    frame.add(seg); steelParts.push(seg);
   }
+  // klemmen + bouten op de malring per ca. 0,3 m, en verbindingsplaten naar de railliggers per spant
+  for (let x = OPENING.xa + 0.3; x < OPENING.xf - 0.1; x += 0.3) {
+    for (const side of [1, -1]) {
+      const zr = side * (openingHalf(x) + ringOff);
+      addBolt(x, sheerY(x) + 0.11, zr);
+    }
+  }
+  for (const x of STATIONS) {
+    if (x <= OPENING.xa || x >= OPENING.xf) continue;
+    for (const side of [1, -1]) {
+      const zr = openingHalf(x) + ringOff;
+      const span = R.beamZ - zr;
+      if (span < 0.05) continue;
+      const dy = sheerY(x) + 0.004;
+      const pl = box(0.012, R.beamY0 - dy - 0.1, span, M.steel, x, (R.beamY0 + dy + 0.1) / 2, side * (zr + span / 2));
+      frame.add(pl); steelParts.push(pl);
+    }
+  }
+  const boltMesh = new THREE.InstancedMesh(boltGeo, M.zinc, bolts.length);
+  const mm = new THREE.Matrix4();
+  bolts.forEach(([x, y, z], i) => { mm.makeTranslation(x, y, z); boltMesh.setMatrixAt(i, mm); });
+  frame.add(boltMesh);
 
   // ---------- Portaal (rijdt over de rails) ----------
   const gantry = new THREE.Group(); gantry.name = 'portaal';
   for (const side of [1, -1]) {
-    const truck = box(0.7, R.truckY1 - R.truckY0, 0.3, M.steel, 0, (R.truckY0 + R.truckY1) / 2, side * R.beamZ);
+    const truck = box(0.6, R.truckY1 - R.truckY0, 0.24, M.steel, 0, (R.truckY0 + R.truckY1) / 2, side * R.beamZ);
     gantry.add(truck);
-    for (const dx of [-0.22, 0.22]) {
-      gantry.add(box(0.12, 0.035, 0.09, M.rail, dx, R.railTop + 0.017, side * R.beamZ));
-    }
-    // aandrijving: servomotor + haakse vertraging + rondsel
-    const gb = box(0.16, 0.14, 0.12, M.steelDark, 0.18, R.truckY0 + 0.07, side * (R.beamZ + 0.2));
+    for (const dx of [-0.19, 0.19]) gantry.add(box(0.11, 0.035, 0.09, M.rail, dx, R.railTop + 0.017, side * (R.beamZ + 0.03)));
+    // aandrijving: servomotor + vertraging boven op de truck
+    const gb = box(0.15, 0.12, 0.13, M.steelDark, 0.18, R.truckY1 + 0.06, side * (R.beamZ - 0.03));
     gantry.add(gb);
-    const motor = cyl(0.055, 0.24, M.robotDark); motor.position.set(0.18, R.truckY1 + 0.1, side * (R.beamZ + 0.2));
+    const motor = cyl(0.05, 0.22, M.robotDark); motor.rotation.z = Math.PI / 2; motor.position.set(0.0, R.truckY1 + 0.08, side * (R.beamZ - 0.03));
     gantry.add(motor);
-    const cap = cyl(0.057, 0.03, M.accent); cap.position.set(0.18, R.truckY1 + 0.23, side * (R.beamZ + 0.2));
-    gantry.add(cap);
-    const pin = cyl(0.04, 0.03, M.rail, 16); pin.rotation.x = Math.PI / 2;
-    pin.position.set(0.18, R.beamY1 + 0.06, side * (R.beamZ + R.beamW / 2 + 0.018));
-    gantry.add(pin);
+    const cap = cyl(0.052, 0.03, M.accent); cap.rotation.z = Math.PI / 2; cap.position.set(-0.12, R.truckY1 + 0.08, side * (R.beamZ - 0.03)); gantry.add(cap);
   }
-  // tweeling-brugliggers
-  const span = 2 * (R.beamZ + 0.15);
+  const span = 2 * (R.beamZ + 0.1);
   for (const dx of [-0.2, 0.2]) {
     gantry.add(box(0.14, R.girderY1 - R.girderY0, span, M.steel, dx, (R.girderY0 + R.girderY1) / 2, 0));
     gantry.add(box(0.03, 0.025, span - 0.4, M.rail, dx, R.girderY1 + 0.0125, 0));
   }
-  // bevestiging kabelrups
-  gantry.add(box(0.08, 0.06, 0.25, M.steelDark, -0.25, 2.66, 2.5));
+  gantry.add(box(0.08, 0.1, 0.06, M.steelDark, -0.25, 2.28, -(R.beamZ + 0.125)));
 
-  // dwarsslede
   const carriage = new THREE.Group();
   carriage.add(box(0.62, 0.05, 0.42, M.steelDark, 0, R.girderY1 + 0.05, 0));
   for (const dx of [-0.2, 0.2]) for (const dz of [-0.13, 0.13]) carriage.add(box(0.08, 0.03, 0.1, M.rail, dx, R.girderY1 + 0.04, dz));
   const cm = cyl(0.045, 0.2, M.robotDark); cm.rotation.x = Math.PI / 2; cm.position.set(0.25, R.girderY1 + 0.13, 0.18); carriage.add(cm);
-  // Z-as (telescopisch)
-  const housing = box(0.24, 0.66, 0.24, M.robot, 0, 3.22, 0);
-  carriage.add(housing);
-  carriage.add(box(0.245, 0.05, 0.245, M.robotDark, 0, 3.53, 0));
-  const zm = cyl(0.045, 0.18, M.robotDark); zm.position.set(0, 3.64, 0.0); carriage.add(zm);
+  const housH = R.housY1 - R.housY0;
+  carriage.add(box(0.24, housH, 0.24, M.robot, 0, (R.housY0 + R.housY1) / 2, 0));
+  carriage.add(box(0.245, 0.05, 0.245, M.robotDark, 0, R.housY1 - 0.02, 0));
+  const zm = cyl(0.045, 0.18, M.robotDark); zm.position.set(0, R.housY1 + 0.09, 0); carriage.add(zm);
   const stage = box(0.19, 0.66, 0.19, M.robot, 0, 0, 0);
-  const stage2 = box(0.15, 0.68, 0.15, M.robot, 0, 0, 0);
+  const stage2 = box(0.15, 0.7, 0.15, M.robot, 0, 0, 0);
   carriage.add(stage, stage2);
   gantry.add(carriage);
 
-  // ---------- Robot (6-assig, hangend gemonteerd) ----------
   const robot = buildRobot(M);
   carriage.add(robot.base);
 
-  // kabelrups (instanced schakels)
   const chain = buildChain(M);
   frame.add(chain.mesh);
+  frame.add(gantry);
 
   return {
-    frame, gantry, carriage, stage, stage2, robot, consoles, chain, ties, frameLift,
-    steelParts, railParts,
+    frame, gantry, carriage, stage, stage2, robot, chain, steelParts, railParts,
     setAxes(gx, cz, by) {
       gantry.position.x = gx;
       carriage.position.z = cz;
       const e = R.byMax - by;
-      stage.position.y = 2.85 - e / 2 + 0.33;
-      stage2.position.y = by + 0.34;
+      stage.position.y = R.housY0 - 0.04 - e / 2 + 0.33;
+      stage2.position.y = by + 0.35;
       robot.base.position.y = by;
       chain.update(gx);
     },
@@ -217,10 +171,10 @@ export function buildRig(M, lugs) {
 }
 
 function buildChain(M) {
-  const pitch = 0.06, r = 0.1, yl = 2.4, z = 2.58, xf = RIG.beamX0 + 0.1;
-  const runLen = 13.0;
+  const pitch = 0.05, r = 0.07, yl = 2.12, z = -(RIG.beamZ + 0.125), xf = RIG.beamX0 + 0.05;
+  const runLen = 7.4;
   const n = Math.floor((runLen + Math.PI * r) / pitch);
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.055, 0.05, 0.12), M.cable, n);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.04, 0.05), M.cable, n);
   mesh.castShadow = true;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   const e = new THREE.Euler();
@@ -228,6 +182,7 @@ function buildChain(M) {
     mesh,
     update(gx) {
       const xm = gx - 0.25;
+      // bocht-positie: vaste kop achteraan, beweegbare kop aan het portaal
       const xb = (runLen + xf + xm) / 2; // bocht
       const lower = xb - xf;
       for (let i = 0; i < n; i++) {
@@ -353,7 +308,7 @@ export function solveIKContinuous(baseW, tipW, dir, prev) {
   const { cands, reach } = ikCandidates(baseW, tipW, dir);
   // voorwaartse configuratie, elleboog omhoog; pols kiest op continuïteit
   const front = cands.filter((c) => !c.back);
-  const pool = front.filter((c) => c.q[2] <= 1e-9);
+  const pool = front.filter((c) => c.q[2] >= -1e-9);
   let best = null, bestCost = Infinity;
   for (const c of pool) {
     const q = c.q.slice();
@@ -369,4 +324,14 @@ export function solveIKContinuous(baseW, tipW, dir, prev) {
   }
   best[5] = -best[3] * 0.6;
   return { q: best, reach };
+}
+
+/** Na begrenzen van as 4: as 5 opnieuw bepalen zodat de toorts zo goed mogelijk de gewenste richting houdt. */
+export function refitWrist(q, dir) {
+  const Rf = new THREE.Matrix4().makeRotationY(q[0]).multiply(new THREE.Matrix4().makeRotationZ(q[1] + q[2]));
+  const d = dir.clone().applyMatrix4(Rf.transpose());
+  const yy = d.y * Math.cos(q[3]) + d.z * Math.sin(q[3]);
+  q[4] = Math.atan2(yy, d.x);
+  q[5] = -q[3] * 0.6;
+  return q;
 }
