@@ -33,7 +33,7 @@ export function buildHall(M) {
     const w = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.4), glass);
     w.position.set(x, 8.6, -D / 2 + 0.02); g.add(w);
   }
-  // kolommen + spanten
+  // kolommen (geen dakspanten/lampen: vrij zicht bij uitzoomen)
   for (let x = -21; x <= 21; x += 6) {
     for (const z of [-D / 2 + 0.3, D / 2 - 0.3]) {
       const c = new THREE.Mesh(new THREE.BoxGeometry(0.4, H, 0.4), M.column);
@@ -41,24 +41,6 @@ export function buildHall(M) {
       const cons = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.8), M.column);
       cons.position.set(x, 8.75, z - Math.sign(z) * 0.5); g.add(cons);
     }
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.7, D), M.column);
-    truss.position.set(x, H - 0.4, 0); g.add(truss);
-  }
-  // kraanbaan (gebouwgebonden, onder het dak)
-  for (const z of [-D / 2 + 1.0, D / 2 - 1.0]) {
-    const rb = new THREE.Mesh(new THREE.BoxGeometry(W, 0.6, 0.35), M.column);
-    rb.position.set(0, 9.3, z); g.add(rb);
-  }
-  // dak
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M.wall);
-  roof.rotation.x = Math.PI / 2; roof.position.y = H; g.add(roof);
-  // hallampen (LED high-bay)
-  const lampGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.12, 24);
-  for (let x = -18; x <= 18; x += 6) for (const z of [-9, 0, 9]) {
-    const lamp = new THREE.Mesh(lampGeo, M.lamp);
-    lamp.position.set(x, H - 1.2, z); g.add(lamp);
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.14, 24), M.column);
-    housing.position.set(x, H - 1.1, z); g.add(housing);
   }
   // inrichting: kasten, stellingen, lasrookafzuiging, rek met profielen
   const cab = (x, z, w, h, d, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };

@@ -140,7 +140,7 @@ controls.dampingFactor = 0.08;
 controls.minDistance = 0.4;
 controls.maxDistance = 40;
 controls.maxPolarAngle = Math.PI * 0.495;
-const HOME_CAM = () => { camera.position.copy(Wv(-0.8, 6.0, 4.4)); controls.target.copy(Wv(4.2, 0.7, 0)); };
+const HOME_CAM = () => { camera.position.copy(Wv(-4.0, 9.6, 9.0)); controls.target.copy(Wv(5.6, 0.8, 0)); };
 HOME_CAM();
 if (params.has('cam')) {
   const c = params.get('cam').split(',').map(Number);
