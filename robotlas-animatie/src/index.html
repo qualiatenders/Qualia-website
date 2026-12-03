@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geautomatiseerde aluminium scheepsbouw – robotlasinstallatie</title>
+<style>
+  :root { --ink:#f2f1ed; --mute:#a9aeb4; --line:rgba(255,255,255,.85); --acc:#2aa7a0; --panel:rgba(14,16,19,.82); }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#0d0f12; color:var(--ink); font: 14px/1.4 "Inter", "Helvetica Neue", Arial, sans-serif; overflow:hidden; }
+  #stage { position:relative; }
+  canvas { display:block; }
+  #leaders { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #leaders polyline { fill:none; stroke:var(--line); stroke-width:1.2; }
+  #leaders circle { fill:#fff; stroke:rgba(0,0,0,.4); stroke-width:1; }
+  #labels { position:absolute; inset:0; pointer-events:none; }
+  .lbl { position:absolute; left:0; top:0; max-width:300px; padding:7px 11px 8px; background:var(--panel); border-left:2px solid var(--acc); font-size:12.5px; color:#d6d9dc; opacity:0; backdrop-filter: blur(4px); }
+  .lbl b { display:block; color:#fff; font-size:13.5px; font-weight:600; letter-spacing:.01em; margin-bottom:1px; }
+  .lbl.dim { border:none; background:none; padding:0; backdrop-filter:none; }
+  .lbl.dim b { font-size:22px; font-weight:600; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+  .lbl.big { max-width:360px; font-size:13.5px; }
+  .lbl.big b { font-size:16px; letter-spacing:.06em; }
+  #hud { position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:20px 26px; pointer-events:none; background:linear-gradient(rgba(0,0,0,.45), transparent); }
+  #brand { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:#c9cdd1; }
+  #brand b { display:block; font-size:16px; letter-spacing:.02em; text-transform:none; color:#fff; font-weight:600; }
+  #caption { position:absolute; left:26px; bottom:92px; max-width:560px; pointer-events:none; text-shadow:0 1px 8px rgba(0,0,0,.55); }
+  #sceneNo { font-size:11.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--acc); font-weight:600; }
+  #sceneTitle { font-size:28px; font-weight:600; margin:2px 0 4px; }
+  #sceneSub { font-size:14.5px; color:#dfe2e5; }
+  #counter { position:absolute; right:26px; top:78px; padding:12px 16px; background:var(--panel); border-left:2px solid var(--acc); font-size:13px; transition:opacity .3s; opacity:0; line-height:1.7; }
+  #counter span { display:inline-block; width:118px; color:var(--mute); }
+  #counter b { font-size:17px; color:#fff; }
+  #counter em { color:var(--mute); font-size:11.5px; font-style:normal; letter-spacing:.06em; text-transform:uppercase; }
+  #note { position:absolute; right:26px; top:78px; padding:8px 12px; background:var(--panel); font-size:12px; color:var(--mute); opacity:0; transition:opacity .3s; }
+  #fade { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
+  #controls { position:absolute; left:0; right:0; bottom:0; padding:12px 26px 16px; background:linear-gradient(transparent, rgba(0,0,0,.6)); }
+  #chapters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  #chapters button, .btn { background:rgba(255,255,255,.08); color:#e8eaec; border:1px solid rgba(255,255,255,.16); padding:6px 11px; font:inherit; font-size:12.5px; cursor:pointer; border-radius:2px; }
+  #chapters button:hover, .btn:hover { background:rgba(255,255,255,.18); }
+  #chapters i { font-style:normal; color:var(--acc); margin-right:6px; font-weight:600; }
+  #row { display:flex; align-items:center; gap:10px; }
+  #play { width:38px; }
+  #bar { position:relative; flex:1; height:6px; background:rgba(255,255,255,.18); cursor:pointer; }
+  #barFill { position:absolute; left:0; top:0; bottom:0; background:var(--acc); width:0; }
+  #bar .tick { position:absolute; top:-3px; width:1px; height:12px; background:rgba(255,255,255,.5); }
+  #time { font-variant-numeric:tabular-nums; color:var(--mute); font-size:12px; width:86px; text-align:right; }
+  body.render #controls { display:none; }
+  body.render #caption { bottom:42px; }
+  body.free #caption, body.free #labels, body.free #leaders, body.free #counter, body.free #note { display:none; }
+  #proposal { position:absolute; top:0; right:0; bottom:0; width:min(640px, 100%); background:#f4f3ef; color:#1b1d20; overflow:auto; padding:30px 34px 60px; transform:translateX(105%); transition:transform .35s ease; box-shadow:-10px 0 40px rgba(0,0,0,.4); }
+  body.show-proposal #proposal { transform:none; }
+  #proposal h2 { font-size:22px; margin:0 0 4px; }
+  #proposal h3 { font-size:15px; margin:24px 0 6px; padding-top:14px; border-top:1px solid #d6d4cd; }
+  #proposal p, #proposal li { font-size:13.5px; line-height:1.55; color:#33363a; }
+  #proposal ul { padding-left:18px; margin:6px 0; }
+  #proposal table { width:100%; border-collapse:collapse; font-size:13px; margin:6px 0; }
+  #proposal td { padding:5px 6px; border-bottom:1px solid #e1dfd8; vertical-align:top; }
+  #proposal td:first-child { color:#666a70; width:44%; }
+  #proposal .lead { color:#555a60; font-size:14px; }
+  #proposal .q { background:#fff; border-left:3px solid #c0272c; padding:10px 14px; margin:8px 0; }
+  #closeProposal { position:sticky; top:0; float:right; background:#1b1d20; color:#fff; border:0; padding:6px 12px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <svg id="leaders"></svg>
+  <div id="labels"></div>
+  <div id="hud">
+    <div id="brand">Conceptstudie · geautomatiseerde aluminium scheepsbouw<b>Geïntegreerd bouw- en robotlasframe</b></div>
+    <div><button class="btn" id="proposalBtn" style="pointer-events:auto">Constructievoorstel</button></div>
+  </div>
+  <div id="counter"></div>
+  <div id="note">Lassnelheid versneld weergegeven</div>
+  <div id="caption"><div id="sceneNo"></div><div id="sceneTitle"></div><div id="sceneSub"></div></div>
+  <div id="fade"></div>
+  <div id="controls">
+    <div id="chapters"></div>
+    <div id="row">
+      <button class="btn" id="play">❚❚</button>
+      <div id="bar"><div id="barFill"></div></div>
+      <div id="time"></div>
+      <button class="btn" id="free">Vrije camera</button>
+      <button class="btn" id="export">3D-model (.glb)</button>
+    </div>
+  </div>
+  <aside id="proposal">
+    <button id="closeProposal">Sluiten</button>
+    <h2>Constructievoorstel</h2>
+    <p class="lead">Uitgangspunten waarop de animatie is gebouwd. Punten waar de referenties niet eenduidig zijn, staan onderaan als open vragen.</p>
+
+    <h3>1 · Aluminium casco</h3>
+    <table>
+      <tr><td>Lengte over alles</td><td>14,00 m</td></tr>
+      <tr><td>Breedte gangboord</td><td>4,20 m (knik 3,84 m)</td></tr>
+      <tr><td>Holte</td><td>1,95 m achter, oplopend naar 2,30 m voor</td></tr>
+      <tr><td>Rompvorm</td><td>planerende romp met harde knik, kimhoek 14° achter → 34° voor, vlakke spiegel</td></tr>
+      <tr><td>Spanten</td><td>22 spanten h.o.h. 600 mm, met wrangen en lichtgaten</td></tr>
+      <tr><td>Schotten</td><td>3 dwarsschotten op 3,0 / 7,2 / 10,8 m</td></tr>
+      <tr><td>Langsverbanden</td><td>middenlangsdrager, 2 bodemlangsspanten + 1 zijstringer per boord</td></tr>
+    </table>
+
+    <h3>2 · Geïntegreerd bouw- en robotframe</h3>
+    <ul>
+      <li><b>Twee stalen kokerliggers</b> (220 × 260 mm, 13,6 m) liggen net buiten het gangboord, op ±2,32 m uit hart schip.</li>
+      <li><b>Console op elk spant</b> (2 × 22): de console klemt een tijdelijke aluminium lip die op het gangboord is gelast, met 2 × M16. Na het lassen worden de lippen verwijderd en bijgeslepen.</li>
+      <li><b>Isolatieplaat</b> tussen staal en aluminium: geen galvanische besmetting van het aluminium en geen zwerfstroom via het frame. De lasstroom loopt via een eigen massaklem op het casco.</li>
+      <li><b>Dwarsverband</b>: kopjukken achter de spiegel en voor de boeg, plus zwaardere consoles op de drie schotposities, zodat het schot als dwarsverband meewerkt. Er lopen géén liggers dwars over de open romp, dus de robot heeft overal vrije toegang.</li>
+      <li><b>Bouwmal-functie</b>: het frame legt breedte, rechtheid en zeeg van het gangboord vast en voorkomt dat het casco tijdens het lassen vervormt.</li>
+      <li><b>Geen staanders</b>: het frame rust volledig op het casco, en het casco rust op een laag bouwbed.</li>
+    </ul>
+
+    <h3>3 · Robotinstallatie</h3>
+    <table>
+      <tr><td>Rijas X</td><td>profielrail + tandheugel op beide liggers, 12,75 m slag, servo-aandrijving aan beide zijden (gantry-gekoppeld)</td></tr>
+      <tr><td>Portaal</td><td>tweelingligger, ca. 1,2 m boven het gangboord</td></tr>
+      <tr><td>Dwarsslede Y</td><td>± 1,55 m</td></tr>
+      <tr><td>Z-as</td><td>telescopisch, 1,03 m slag, zodat de robot ook diep in de bodem kan lassen</td></tr>
+      <tr><td>Robot</td><td>6-assig, hangend gemonteerd, reikwijdte ca. 2,0 m, met MIG-laspakket en draadaanvoer op de onderarm</td></tr>
+      <tr><td>Energie</td><td>kabelrups langs de stuurboordligger</td></tr>
+    </table>
+
+    <h3>4 · Lasvolgorde</h3>
+    <ul>
+      <li>Per spant twee doorlopende hoeknaden aan de achterzijde: stuurboord kiel → knik → gangboord, daarna bakboord gangboord → knik → kiel.</li>
+      <li>Steeds afwisselend SB/BB, zodat de krimp symmetrisch blijft.</li>
+      <li>Spant voor spant van achter naar voren. Verplaatsingen gaan als PTP-beweging in gewrichtsruimte, lassen als lineaire beweging van de toorts.</li>
+      <li>MIG-puls, toevoegdraad AlMg5 (5183), toortshoek ca. 45° in de hoek met 10° duwhoek.</li>
+    </ul>
+
+    <h3>5 · Open vragen ter bevestiging</h3>
+    <div class="q"><b>A.</b> Bevestiging: tijdelijke lassen-lippen (zoals nu getoond) of bouten door een blijvende gangboordflens?</div>
+    <div class="q"><b>B.</b> Kloppen spantafstand (600 mm), aantal schotten en de rompmaten met het werkelijke ontwerp? Dan neem ik de definitieve lijnen over.</div>
+    <div class="q"><b>C.</b> Moeten ook de voorzijdes van de spanten, de langsverbanden en de huidnaden (ook van buitenaf, na het keren) door dezelfde installatie gelast worden?</div>
+    <div class="q"><b>D.</b> Wordt het frame per bouwnummer hergebruikt? Zo ja: in segmenten (bijv. 3 × 4,5 m) met flensverbindingen, verstelbaar voor andere rompbreedtes?</div>
+    <div class="q"><b>E.</b> Maximaal toelaatbare bouwhoogte boven het gangboord (nu ca. 1,2 m portaal + 0,4 m Z-as)?</div>
+  </aside>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
