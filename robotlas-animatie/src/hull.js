@@ -247,7 +247,7 @@ export function buildHull(M) {
   // Dekspanten (staande spanten op het dek, langs beide boorden)
   const dfGroup = new THREE.Group();
   for (const x of STATIONS) {
-    const zo = halfBeam(x) - 0.02;
+    const zo = halfBeam(x) - 0.008; // tegen de doorgetrokken huidplaat
     if (zo < 0.75) continue;
     const zi = zo - 0.4;
     const h = 0.85;
@@ -270,7 +270,40 @@ export function buildHull(M) {
   }
   g.add(dfGroup);
 
+  // Huidplaten doorgetrokken tot de bovenkant van de dekspanten (verschansing)
+  g.add(buildBulwark(M));
+
   return { group: g };
+}
+
+export const BULWARK_H = 0.85;
+function buildBulwark(M) {
+  const g = new THREE.Group();
+  const N = 120, xEnd = L - 0.02;
+  for (const side of [1, -1]) {
+    const pos = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const x = (i / N) * xEnd, z = side * halfBeam(x), y = sheerY(x);
+      pos.push(x, y, z, x, y + BULWARK_H, z);
+      if (i < N) { const a = 2 * i; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    // uv langs de lengte voor de geborstelde textuur
+    const uv = []; for (let i = 0; i <= N; i++) uv.push(i / N * 6, 0, i / N * 6, 1);
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, M.alu); m.castShadow = m.receiveShadow = true; g.add(m);
+    // bovenrand (afgeronde lijst)
+    const pts = []; for (let i = 0; i <= N; i++) { const x = (i / N) * xEnd; pts.push(new THREE.Vector3(x, sheerY(x) + BULWARK_H, side * (halfBeam(x) - 0.004))); }
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.012, 8, false), M.aluFrame);
+    rail.castShadow = true; g.add(rail);
+  }
+  // spiegel omhoog doorgezet
+  const hb = halfBeam(0), y0 = sheerY(0);
+  const tr = new THREE.Mesh(new THREE.PlaneGeometry(2 * hb, BULWARK_H), M.alu);
+  tr.rotation.y = Math.PI / 2; tr.position.set(0, y0 + BULWARK_H / 2, 0); tr.castShadow = tr.receiveShadow = true; g.add(tr);
+  return g;
 }
 
 function buildDeck(M) {

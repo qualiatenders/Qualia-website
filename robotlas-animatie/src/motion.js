@@ -30,7 +30,7 @@ export function computeJointTrack(prog, seams, duration, dt = 1 / 120) {
       if (!tc) {
         const qa = prev.slice();
         const B = st.seg.to.axes;
-        const qb = solveIKContinuous(new THREE.Vector3(B.gx, B.by, B.cz), st.seg.to.tip, st.seg.to.dir, qa).q;
+        const qb = solveIKContinuous(new THREE.Vector3(B.gx, B.by, B.cz), st.seg.to.tip, st.seg.to.dir, qa, st.seg.to.elbow).q;
         tc = { qa, qb };
         travelCache.set(st.seg, tc);
       }
@@ -38,7 +38,7 @@ export function computeJointTrack(prog, seams, duration, dt = 1 / 120) {
       q = tc.qa.map((a, k) => lerp(a, tc.qb[k], e));
     } else {
       axes = st.axes;
-      q = solveIKContinuous(v.set(axes.gx, axes.by, axes.cz), st.tip, st.dir, prev).q;
+      q = solveIKContinuous(v.set(axes.gx, axes.by, axes.cz), st.tip, st.dir, prev, st.seg.to.elbow).q;
       // polssingulariteit: draaisnelheid as 4 begrenzen (max. 2,5 rad/s)
       const maxStep = 2.5 * dt;
       if (prev && Math.abs(q[3] - prev[3]) > maxStep) {

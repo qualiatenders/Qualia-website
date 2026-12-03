@@ -42,7 +42,7 @@ export function buildRig(M) {
   // Twee rechte railliggers op het dek
   for (const side of [1, -1]) {
     const z = side * R.beamZ;
-    const b = box(beamLen, beamH, R.beamW, M.steel, beamCx, beamCy, z);
+    const b = box(beamLen, beamH, R.beamW, M.rvs, beamCx, beamCy, z);
     frame.add(b); steelParts.push(b);
     const rail = box(beamLen - 0.1, 0.045, 0.045, M.rail, beamCx, R.beamY1 + 0.0225, z + side * 0.03);
     frame.add(rail); railParts.push(rail);
@@ -57,21 +57,21 @@ export function buildRig(M) {
     // voetplaten met stelplaten naar het (zeeg-volgende) dek, gebout
     for (let x = R.beamX0 + 0.15; x <= R.beamX1 - 0.1; x += 0.6) {
       const dy = sheerY(x) + 0.004;
-      const ped = box(0.12, R.beamY0 - dy, 0.12, M.steelDark, x, (R.beamY0 + dy) / 2, z);
+      const ped = box(0.12, R.beamY0 - dy, 0.12, M.rvsDark, x, (R.beamY0 + dy) / 2, z);
       frame.add(ped);
-      const fp = box(0.26, 0.016, 0.26, M.steel, x, dy + 0.008, z);
+      const fp = box(0.26, 0.016, 0.26, M.rvs, x, dy + 0.008, z);
       frame.add(fp);
       for (const dx of [-0.09, 0.09]) for (const dz of [-0.09, 0.09]) addBolt(x + dx, dy + 0.022, z + dz);
     }
   }
   // Dwarsliggers voor en achter de opening (op het dek)
   for (const x of [R.beamX0 + 0.1, R.beamX1 - 0.1]) {
-    const t = box(0.2, beamH, 2 * R.beamZ - R.beamW, M.steel, x, beamCy, 0);
+    const t = box(0.2, beamH, 2 * R.beamZ - R.beamW, M.rvs, x, beamCy, 0);
     frame.add(t); steelParts.push(t);
     for (const zz of [-0.6, 0, 0.6]) {
       const dy = sheerY(x) + 0.004;
-      frame.add(box(0.1, R.beamY0 - dy, 0.1, M.steelDark, x, (R.beamY0 + dy) / 2, zz));
-      frame.add(box(0.22, 0.016, 0.22, M.steel, x, dy + 0.008, zz));
+      frame.add(box(0.1, R.beamY0 - dy, 0.1, M.rvsDark, x, (R.beamY0 + dy) / 2, zz));
+      frame.add(box(0.22, 0.016, 0.22, M.rvs, x, dy + 0.008, zz));
       for (const dx of [-0.07, 0.07]) for (const dz of [-0.07, 0.07]) addBolt(x + dx, dy + 0.022, zz + dz);
     }
   }
@@ -89,7 +89,7 @@ export function buildRig(M) {
     const len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 1e-4) continue;
     const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
-    const seg = box(len + 0.01, 0.1, 0.09, M.steel, xm, sheerY(xm) + 0.054, zm);
+    const seg = box(len + 0.01, 0.1, 0.09, M.rvs, xm, sheerY(xm) + 0.054, zm);
     seg.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     frame.add(seg); steelParts.push(seg);
   }
@@ -107,7 +107,7 @@ export function buildRig(M) {
       const span = R.beamZ - zr;
       if (span < 0.05) continue;
       const dy = sheerY(x) + 0.004;
-      const pl = box(0.012, R.beamY0 - dy - 0.1, span, M.steel, x, (R.beamY0 + dy + 0.1) / 2, side * (zr + span / 2));
+      const pl = box(0.012, R.beamY0 - dy - 0.1, span, M.rvs, x, (R.beamY0 + dy + 0.1) / 2, side * (zr + span / 2));
       frame.add(pl); steelParts.push(pl);
     }
   }
@@ -119,11 +119,11 @@ export function buildRig(M) {
   // ---------- Portaal (rijdt over de rails) ----------
   const gantry = new THREE.Group(); gantry.name = 'portaal';
   for (const side of [1, -1]) {
-    const truck = box(0.6, R.truckY1 - R.truckY0, 0.24, M.steel, 0, (R.truckY0 + R.truckY1) / 2, side * R.beamZ);
+    const truck = box(0.6, R.truckY1 - R.truckY0, 0.24, M.rvs, 0, (R.truckY0 + R.truckY1) / 2, side * R.beamZ);
     gantry.add(truck);
     for (const dx of [-0.19, 0.19]) gantry.add(box(0.11, 0.035, 0.09, M.rail, dx, R.railTop + 0.017, side * (R.beamZ + 0.03)));
     // aandrijving: servomotor + vertraging boven op de truck
-    const gb = box(0.15, 0.12, 0.13, M.steelDark, 0.18, R.truckY1 + 0.06, side * (R.beamZ - 0.03));
+    const gb = box(0.15, 0.12, 0.13, M.rvsDark, 0.18, R.truckY1 + 0.06, side * (R.beamZ - 0.03));
     gantry.add(gb);
     const motor = cyl(0.05, 0.22, M.robotDark); motor.rotation.z = Math.PI / 2; motor.position.set(0.0, R.truckY1 + 0.08, side * (R.beamZ - 0.03));
     gantry.add(motor);
@@ -131,13 +131,13 @@ export function buildRig(M) {
   }
   const span = 2 * (R.beamZ + 0.1);
   for (const dx of [-0.2, 0.2]) {
-    gantry.add(box(0.14, R.girderY1 - R.girderY0, span, M.steel, dx, (R.girderY0 + R.girderY1) / 2, 0));
+    gantry.add(box(0.14, R.girderY1 - R.girderY0, span, M.rvs, dx, (R.girderY0 + R.girderY1) / 2, 0));
     gantry.add(box(0.03, 0.025, span - 0.4, M.rail, dx, R.girderY1 + 0.0125, 0));
   }
-  gantry.add(box(0.08, 0.1, 0.06, M.steelDark, -0.25, 2.28, -(R.beamZ + 0.125)));
+  gantry.add(box(0.08, 0.1, 0.06, M.rvsDark, -0.25, 2.28, -(R.beamZ + 0.125)));
 
   const carriage = new THREE.Group();
-  carriage.add(box(0.62, 0.05, 0.42, M.steelDark, 0, R.girderY1 + 0.05, 0));
+  carriage.add(box(0.62, 0.05, 0.42, M.rvsDark, 0, R.girderY1 + 0.05, 0));
   for (const dx of [-0.2, 0.2]) for (const dz of [-0.13, 0.13]) carriage.add(box(0.08, 0.03, 0.1, M.rail, dx, R.girderY1 + 0.04, dz));
   const cm = cyl(0.045, 0.2, M.robotDark); cm.rotation.x = Math.PI / 2; cm.position.set(0.25, R.girderY1 + 0.13, 0.18); carriage.add(cm);
   const housH = R.housY1 - R.housY0;
@@ -304,11 +304,11 @@ function wrapNear(a, ref) {
   return a;
 }
 /** Kies de oplossing die het dichtst bij de vorige stand ligt (continuïteit). */
-export function solveIKContinuous(baseW, tipW, dir, prev) {
+export function solveIKContinuous(baseW, tipW, dir, prev, elbow = 'low') {
   const { cands, reach } = ikCandidates(baseW, tipW, dir);
-  // voorwaartse configuratie, elleboog omhoog; pols kiest op continuïteit
+  // voorwaartse configuratie; 'low' = elleboog in het ruim (q3 >= 0), 'high' = elleboog boven het dek
   const front = cands.filter((c) => !c.back);
-  const pool = front.filter((c) => c.q[2] >= -1e-9);
+  const pool = front.filter((c) => (elbow === 'high' ? c.q[2] <= 1e-9 : c.q[2] >= -1e-9));
   let best = null, bestCost = Infinity;
   for (const c of pool) {
     const q = c.q.slice();

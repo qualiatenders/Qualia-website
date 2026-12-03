@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hullPoint, inwardNormal, STATIONS, PLATE_T, OPENING } from './hullform.js';
+import { hullPoint, inwardNormal, STATIONS, PLATE_T, OPENING, halfBeam, sheerY } from './hullform.js';
 import { RIG } from './rig.js';
 
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -63,8 +63,37 @@ export function buildSeams() {
       seams.push({ x, face, side, pts: P, dirs, cum, length, uKnik, iKnik, midB, midS, curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
     }
   }
+  // ---------- Boven dek: dekspant <-> doorgetrokken huidplaat (verticale hoeknaad) ----------
+  // Robot staat 1,6 m verder in langsrichting, slede aan het boord; elleboog boven de railligger.
+  for (const side of [1, -1]) {
+    const list = [];
+    for (const x of HOLD_PLANES) {
+      if (x - DECK_REACH >= RIG.gxMin - 1e-6) list.push({ x, face: 1 });
+      if (x + DECK_REACH <= RIG.gxMax + 1e-6) list.push({ x, face: -1 });
+    }
+    // per boord: eerst alle achterzijden (portaal achter het spant) van achter naar voren, dan de voorzijden terug
+    list.sort((a, b) => (b.face - a.face) || (a.face > 0 ? a.x - b.x : b.x - a.x));
+    for (const { x, face } of list) {
+      const X = new THREE.Vector3(face, 0, 0);
+      const xc = x - face * (PLATE_T / 2 + 0.006);
+      const zc = side * (halfBeam(x) - 0.008 - 0.006);
+      const y0 = sheerY(x) + 0.05, y1 = sheerY(x) + 0.79;
+      const P = [], dirs = [];
+      const NN = 10;
+      for (let i = 0; i <= NN; i++) {
+        P.push(new THREE.Vector3(xc, y0 + (y1 - y0) * (i / NN), zc));
+        dirs.push(new THREE.Vector3().addScaledVector(X, 0.8).add(new THREE.Vector3(0, -0.9, side)).normalize());
+      }
+      const cum = [0];
+      for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
+      const axes = { gx: x - face * DECK_REACH, cz: side * 0.8, by: RIG.byMax };
+      seams.push({ x, face, side, deck: true, axes, pts: P, dirs, cum, length: cum[cum.length - 1], uKnik: 0, iKnik: 0,
+        midB: P[0], midS: P[5], curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
+    }
+  }
   return seams;
 }
+export const DECK_REACH = 1.6;
 
 export function seamDirAt(seam, u) {
   const L = u * seam.length, c = seam.cum;
@@ -101,6 +130,7 @@ function axesSide(seam) {
 }
 /** Assen tijdens het lassen: gecoördineerd meebewegen rond de knik. */
 export function weldAxes(seam, u) {
+  if (seam.deck) return seam.axes;
   const A = axesBottom(seam), B = axesSide(seam);
   const w = ease(clamp01((u - (seam.uKnik - 0.18)) / 0.36));
   return { gx: lerp(A.gx, B.gx, w), cz: lerp(A.cz, B.cz, w), by: lerp(A.by, B.by, w) };
@@ -115,28 +145,67 @@ export function parkTarget(axes) {
 }
 
 // ---------- Programma (volgorde van bewegingen), herhaalt zich ----------
+/** Tussenstand om van elleboog-onder (ruim) naar elleboog-boven (dek) te wisselen: arm gestrekt het ruim in. */
+function viaDown(gx) {
+  const axes = { gx, cz: 0, by: RIG.byMax };
+  const sg = gx > (OPENING.xa + OPENING.xf) / 2 ? -1 : 1;
+  return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55, 0), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
+}
 export function buildProgram(seams) {
   const segs = [];
   let t = 0;
   const p0 = parkTarget(HOME);
-  let state = { axes: HOME, tip: p0.tip, dir: p0.dir };
+  let state = { axes: HOME, tip: p0.tip, dir: p0.dir, elbow: 'low' };
   const push = (dur, to, type, seamIdx = -1) => {
     segs.push({ t0: t, t1: t + dur, from: state, to, type, seam: seamIdx });
     t += dur; state = to;
   };
+  // elleboog wisselen via gestrekte arm in het ruim
+  const switchElbow = (gx, elbow, linear = false) => {
+    const v = viaDown(gx);
+    push(2.4, { ...v, elbow: state.elbow, side: undefined, face: undefined }, linear ? 'move' : 'travel');
+    push(2.0, { ...v, elbow }, 'travel');
+  };
+  // tussenpunt in de opening, boven het ruim, aan de kant van de naad
+  const midFor = (s, axes) => ({ axes, tip: new THREE.Vector3(axes.gx + s.face * 0.55, 1.6, s.side * 0.75), dir: s.dirs[0], elbow: 'high', side: s.side, face: s.face });
+  const leaveDeck = () => {
+    if (state.elbow !== 'high') return;
+    const s = state.seamRef;
+    // omgekeerde route van het binnenkomen: PTP naar het tussenpunt in de opening
+    const m = midFor(s, state.axes);
+    m.tip.x = state.axes.gx + s.face * 0.55; m.tip.y = 1.6; m.tip.z = s.side * 0.6;
+    push(2.2, { ...m, seamRef: s }, 'travel');
+    switchElbow(Math.max(RIG.gxMin, Math.min(RIG.gxMax, state.axes.gx)), 'low', true);
+  };
   t = 1.0;
   seams.forEach((s, k) => {
+    const elbow = s.deck ? 'high' : 'low';
     const a0 = weldAxes(s, 0), a1 = weldAxes(s, 1);
+    const groupChange = s.deck && (state.side !== s.side || state.face !== s.face);
+    if (elbow !== state.elbow || groupChange) {
+      leaveDeck();
+      if (s.deck) {
+        switchElbow(Math.max(RIG.gxMin, Math.min(RIG.gxMax, a0.gx)), 'high');
+        push(1.6, midFor(s, a0), 'move');
+      } else if (state.elbow !== 'low') switchElbow(a0.gx, 'low');
+    }
     const d0 = s.dirs[0], d1 = s.dirs[s.dirs.length - 1];
     const start = s.pts[0], end = s.pts[s.pts.length - 1];
     const far = Math.abs(state.axes.gx - a0.gx) > 0.05;
-    push(far ? 2.6 : 2.0, { axes: a0, tip: start.clone().addScaledVector(d0, -0.3), dir: d0 }, 'travel', k);
-    push(0.9, { axes: a0, tip: start.clone(), dir: d0 }, 'approach', k);
-    push(s.length * 2.2, { axes: a1, tip: end.clone(), dir: d1 }, 'weld', k);
-    push(0.7, { axes: a1, tip: end.clone().addScaledVector(d1, -0.3), dir: d1 }, 'retract', k);
+    const back = s.deck ? 0.12 : 0.3;
+    // boven dek: van boven aankomen, zijwaarts naar binnen terugtrekken (vrij van railligger en portaal)
+    // boven dek: wachten recht boven de naad (net boven de dekspanten), langs de naad omlaag naar het startpunt
+    const over = s.deck ? new THREE.Vector3(end.x, sheerY(s.x) + 0.95, end.z - s.side * 0.1) : null;
+    const pre = s.deck ? over.clone() : start.clone().addScaledVector(d0, -back);
+    const post = s.deck ? over.clone() : end.clone().addScaledVector(d1, -back);
+    push(far ? 2.6 : 2.0, { axes: a0, tip: pre, dir: d0, elbow, side: s.side, face: s.face }, 'travel', k);
+    push(s.deck ? 1.4 : 0.9, { axes: a0, tip: start.clone(), dir: d0, elbow, side: s.side, face: s.face }, 'approach', k);
+    push(s.length * 2.2, { axes: a1, tip: end.clone(), dir: d1, elbow, side: s.side, face: s.face }, 'weld', k);
+    push(s.deck ? 0.9 : 0.7, { axes: a1, tip: post, dir: d1, elbow, side: s.side, face: s.face, seamRef: s }, 'retract', k);
   });
+  leaveDeck();
   const pe = parkTarget(HOME);
-  push(4.0, { axes: HOME, tip: pe.tip, dir: pe.dir }, 'travel');
+  push(4.0, { axes: HOME, tip: pe.tip, dir: pe.dir, elbow: 'low' }, 'travel');
   t += 2.0;
   return { segs, duration: t };
 }

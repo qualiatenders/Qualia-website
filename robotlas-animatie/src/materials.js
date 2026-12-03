@@ -53,6 +53,11 @@ export function makeMaterials(renderer) {
   brushed.repeat.set(3, 0.5);
   brushed.anisotropy = aniso;
 
+  const rvsBrushed = new THREE.CanvasTexture(noiseCanvas(512, 120, 10, 40, 23));
+  rvsBrushed.wrapS = rvsBrushed.wrapT = THREE.RepeatWrapping;
+  rvsBrushed.repeat.set(2, 0.4);
+  rvsBrushed.anisotropy = aniso;
+
   const concrete = new THREE.CanvasTexture(concreteCanvas());
   concrete.wrapS = concrete.wrapT = THREE.RepeatWrapping;
   concrete.repeat.set(10, 10);
@@ -75,8 +80,11 @@ export function makeMaterials(renderer) {
     weldDone: new THREE.MeshStandardMaterial({ color: 0xe9eaec, metalness: 0.6, roughness: 0.55 }),
     weldSoot: new THREE.MeshStandardMaterial({ color: 0x5c5f63, metalness: 0.3, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x2b2f34, metalness: 0.45, roughness: 0.52 }),
+    // RVS (geborsteld roestvast staal) voor het robotframe en portaal
+    rvs: new THREE.MeshStandardMaterial({ color: 0x9da2a7, metalness: 1.0, roughness: 0.5, roughnessMap: rvsBrushed, envMapIntensity: 0.85 }),
+    rvsDark: new THREE.MeshStandardMaterial({ color: 0x7c8187, metalness: 1.0, roughness: 0.55, roughnessMap: rvsBrushed, envMapIntensity: 0.85 }),
     steelDark: new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.5, roughness: 0.5 }),
-    rail: new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 1.0, roughness: 0.3 }),
+    rail: new THREE.MeshStandardMaterial({ color: 0xaeb2b8, metalness: 1.0, roughness: 0.42 }),
     zinc: new THREE.MeshStandardMaterial({ color: 0x9da2a8, metalness: 1.0, roughness: 0.32 }),
     insul: new THREE.MeshStandardMaterial({ color: 0xd9a400, metalness: 0.0, roughness: 0.6 }),
     robot: new THREE.MeshStandardMaterial({ color: 0xe6e7e8, metalness: 0.1, roughness: 0.38 }),
