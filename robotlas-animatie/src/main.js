@@ -5,7 +5,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 import { makeMaterials } from './materials.js';
 import { buildHull, buildCradle } from './hull.js';
@@ -148,16 +147,10 @@ if (params.has('cam')) {
   camera.position.copy(Wv(c[0], c[1], c[2])); controls.target.copy(Wv(c[3], c[4], c[5]));
 }
 controls.update();
-let follow = false;
 
 // ---------------------------------------------------------------- staat op tijd t
 const _q = new Float32Array(6), _ax = new Float32Array(3);
-const ui = {
-  counter: document.getElementById('counter'),
-  bar: document.getElementById('bar'), fill: document.getElementById('barFill'), time: document.getElementById('time'),
-};
 let tipW = new THREE.Vector3();
-const isBh = (x) => x === HOLD_PLANES[0] || x === HOLD_PLANES[HOLD_PLANES.length - 1];
 
 function setTime(t) {
   const arcOn = track.sample(t, _q, _ax);
@@ -165,8 +158,7 @@ function setTime(t) {
   rig.robot.setJoints(Array.from(_q));
   rig.frame.updateMatrixWorld(true);
   tipW = rig.robot.tip.getWorldPosition(new THREE.Vector3());
-  let welded = 0, active = -1;
-  seams.forEach((s, k) => {
+    seams.forEach((s, k) => {
     const w = weldWin[k], b = beads[k], so = soot[k];
     const p = clamp01((t - w[0]) / (w[1] - w[0]));
     b.visible = so.visible = p > 0;
@@ -175,8 +167,6 @@ function setTime(t) {
       so.geometry.setDrawRange(0, Math.floor(p * so.userData.segs) * 36);
       b.material.emissiveIntensity = p < 1 ? 0.9 : Math.max(0, 0.9 * (1 - (t - w[1]) / 1.6));
     }
-    if (p >= 1) welded++;
-    if (active < 0 && t >= w[0] - 4 && t <= w[1] + 0.7) active = k;
   });
   arcGroup.visible = sparks.visible = arcOn;
   if (arcOn) {
@@ -199,13 +189,11 @@ function setTime(t) {
     }
     spGeo.attributes.position.needsUpdate = true;
   }
-  const s = active >= 0 ? seams[active] : null;
-  const where = s ? `${isBh(s.x) ? 'Schot' : 'Spant'} ${s.x.toFixed(1).replace('.', ',')} m · ${s.face > 0 ? 'achterzijde' : 'voorzijde'} · ${s.side > 0 ? 'SB' : 'BB'}` : '–';
-  ui.counter.innerHTML = `<div><span>Lasnaden</span><b>${welded}</b> / ${seams.length}</div><div><span>Naad</span>${where}</div><div><span>Status</span>${arcOn ? '<i class="on">lassen</i>' : 'positioneren'}</div>`;
 }
 
 // ---------------------------------------------------------------- loop + UI
-let currentT = 0, playing = !RENDER_MODE, speed = 3;
+let currentT = 0;
+const SPEED = 3;
 
 function resize() {
   const w = W0 || innerWidth, h = H0 || innerHeight;
@@ -217,64 +205,13 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const prevTip = new THREE.Vector3();
 function frame(t) {
   setTime(t);
-  if (follow) {
-    const d = tipW.clone().sub(prevTip);
-    if (prevTip.lengthSq() > 0 && d.length() < 0.5) { camera.position.add(d); controls.target.add(d); }
-    prevTip.copy(tipW);
-  }
   controls.update();
   composer.render();
 }
 
-const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const seek = (t) => { currentT = Math.max(0, Math.min(DURATION, t)); };
-ui.bar.addEventListener('pointerdown', (e) => {
-  const r = ui.bar.getBoundingClientRect();
-  const go = (ev) => seek(clamp01((ev.clientX - r.left) / r.width) * DURATION);
-  go(e);
-  const up = () => { removeEventListener('pointermove', go); removeEventListener('pointerup', up); };
-  addEventListener('pointermove', go); addEventListener('pointerup', up);
-});
-const playBtn = document.getElementById('play');
-playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '❚❚' : '►'; };
-for (const b of document.querySelectorAll('[data-speed]')) {
-  b.onclick = () => {
-    speed = +b.dataset.speed;
-    document.querySelectorAll('[data-speed]').forEach((x) => x.classList.toggle('on', x === b));
-  };
-}
-const aim = () => {
-  const d = camera.position.clone().sub(controls.target).normalize().multiplyScalar(1.6);
-  controls.target.copy(tipW);
-  camera.position.copy(tipW).add(d);
-};
-document.getElementById('aim').onclick = aim;
-const followBtn = document.getElementById('follow');
-followBtn.onclick = () => { follow = !follow; prevTip.set(0, 0, 0); followBtn.classList.toggle('on', follow); if (follow) aim(); };
-document.getElementById('overview').onclick = () => { follow = false; followBtn.classList.remove('on'); HOME_CAM(); };
-document.getElementById('proposalBtn').onclick = () => document.body.classList.toggle('show-proposal');
-document.getElementById('closeProposal').onclick = () => document.body.classList.remove('show-proposal');
-const exportBtn = document.getElementById('export');
-exportBtn.onclick = () => {
-  const root = new THREE.Group();
-  for (const o of [hull.group, cradle, rig.frame]) root.add(o.clone());
-  new GLTFExporter().parse(root, (glb) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([glb], { type: 'model/gltf-binary' }));
-    a.download = 'robotlasinstallatie-casco-14m.glb';
-    a.click();
-  }, () => {}, { binary: true });
-};
-try { if (window.top !== window) exportBtn.style.display = 'none'; } catch { exportBtn.style.display = 'none'; }
-addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); playBtn.click(); }
-});
-
 if (RENDER_MODE) {
-  document.body.classList.add('render');
   window.__renderAt = (t) => { frame(t); return true; };
   window.__duration = DURATION;
   window.__ready = true;
@@ -282,10 +219,8 @@ if (RENDER_MODE) {
   let last = performance.now();
   const loop = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (playing) { currentT += dt * speed; if (currentT >= DURATION) currentT = 0; }
+    currentT += dt * SPEED; if (currentT >= DURATION) currentT = 0;
     frame(currentT);
-    ui.fill.style.width = (currentT / DURATION) * 100 + '%';
-    ui.time.textContent = fmt(currentT) + ' / ' + fmt(DURATION);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
