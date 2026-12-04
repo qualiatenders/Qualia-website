@@ -246,7 +246,7 @@ function frame(t) {
 if (RENDER_MODE) {
   // ?orbit: camera draait om de boot (heldvideo); t = videotijd, programma loopt 3x
   const ORBIT = params.has('orbit');
-  const oT = +params.get('T') || 30, oR = +params.get('R') || 15, oY = +params.get('Y') || 7.5, oT0 = +params.get('t0') || 30;
+  const oT = +params.get('T') || 30, oR = +params.get('R') || 17, oY = +params.get('Y') || 8.5, oT0 = +params.get('t0') || 30;
   window.__renderAt = (t) => {
     if (ORBIT) {
       const a = 2.39 + (t / oT) * Math.PI * 2, tgt = Wv(7.0, 0.7, 0);

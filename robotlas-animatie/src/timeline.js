@@ -89,7 +89,7 @@ export function buildSeams() {
       }
       const cum = [0];
       for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
-      const axes = { gx: x - face * DECK_REACH, cz: side * 1.1, by: 2.75 };
+      const axes = { gx: x - face * DECK_REACH, cz: side * 1.3, by: 2.75 };
       seams.push({ x, face, side, deck: true, axes, pts: P, dirs, cum, length: cum[cum.length - 1], uKnik: 0, iKnik: 0,
         midB: P[0], midS: P[5], curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
     }
@@ -107,8 +107,7 @@ export function seamDirAt(seam, u) {
 }
 
 /** Kies de Z-hoogte zo dat de pols op ca. 1,55 m van de schouder ligt (arm half gestrekt). */
-function byFor(gx, cz, seam, i) {
-  const p = seam.pts[i], d = seam.dirs[i];
+function byFor(gx, cz, seam, i, p = seam.pts[i], d = seam.dirs[i]) {
   const wc = p.clone().addScaledVector(d, -RIG.Lt);
   const horiz = Math.max(0, Math.hypot(wc.x - gx, wc.z - cz) - RIG.a1);
   const reach = 1.55 * RIG.K;
@@ -121,20 +120,19 @@ const gxFor = (seam) => {
   if (g < OPENING.xa + 0.45 || g > OPENING.xf - 0.45) g = seam.x - seam.face * 0.55;
   return Math.max(RIG.gxMin, Math.min(RIG.gxMax, g));
 };
-function axesBottom(seam) {
-  const gx = gxFor(seam), cz = seam.side * 0.4;
-  const i = Math.floor(seam.iKnik / 2);
-  return { gx, cz, by: byFor(gx, cz, seam, i) };
-}
 function axesSide(seam) {
   // zijhuid tot onder het dek: Z-as diep uitgeschoven, slede ver naar het boord
-  const gx = gxFor(seam), cz = seam.side * 1.05;
+  const gx = gxFor(seam), cz = seam.side * 1.35;
   return { gx, cz, by: Math.max(RIG.byMin, Math.min(RIG.byMax, seam.midS.y + 0.45)) };
 }
 /** Assen tijdens het lassen: gecoördineerd meebewegen rond de knik. */
 export function weldAxes(seam, u) {
   if (seam.deck) return seam.axes;
-  const A = axesBottom(seam), B = axesSide(seam);
+  const B = axesSide(seam);
+  // bodem: slede volgt de naad dwarsscheeps mee (brede romp)
+  const ub = Math.min(u, seam.uKnik), pz = Math.abs(seam.curve.getPointAt(ub).z);
+  const gx = gxFor(seam), cz = seam.side * Math.max(0.35, Math.min(1.2, pz - 0.8));
+  const A = { gx, cz, by: byFor(gx, cz, seam, 0, seam.curve.getPointAt(ub), seamDirAt(seam, ub)) };
   const w = ease(clamp01((u - (seam.uKnik - 0.18)) / 0.36));
   return { gx: lerp(A.gx, B.gx, w), cz: lerp(A.cz, B.cz, w), by: lerp(A.by, B.by, w) };
 }
@@ -166,7 +164,7 @@ export function buildProgram(seams) {
   };
   // elleboog wisselen via gestrekte arm in het ruim
   const switchElbow = (gx, elbow, linear = false, sg = 0) => {
-    const v = viaDown(gx, sg);
+    const v = viaDown(Math.min(gx, OPENING.xf - 1.0), sg);
     push(2.4, { ...v, elbow: state.elbow, side: undefined, face: undefined }, linear ? 'move' : 'travel');
     push(2.0, { ...v, elbow }, 'travel');
   };
@@ -177,7 +175,7 @@ export function buildProgram(seams) {
     const s = state.seamRef;
     // omgekeerde route van het binnenkomen: PTP naar het tussenpunt in de opening
     const m = midFor(s, state.axes);
-    m.tip.x = state.axes.gx + s.face * 0.75; m.tip.y = 1.6; m.tip.z = s.side * 0.78;
+    m.tip.x = Math.max(OPENING.xa + 0.5, Math.min(OPENING.xf - 0.5, state.axes.gx + s.face * 0.75)); m.tip.y = 1.6; m.tip.z = s.side * 0.78;
     // toorts recht omlaag, zodat de pols niet naar de middenlijn (andere robot) zwaait
     m.dir = new THREE.Vector3(s.face * 0, -1, 0).normalize();
     push(2.2, { ...m, seamRef: s }, 'travel');

@@ -140,7 +140,7 @@ export function buildHull(M) {
       framesGroup.add(m);
       // verstijvers op het schot (achterzijde)
       const { K, S } = section(x);
-      for (const z of [-1.2, -0.6, 0.6, 1.2]) {
+      for (const z of [-1.8, -1.2, -0.6, 0.6, 1.2, 1.8]) {
         if (Math.abs(z) > S[0] - 0.4) continue;
         const yb = K[1] + Math.abs(z) * Math.tan(0.3) + 0.15;
         const h = S[1] - yb - 0.05;
@@ -166,11 +166,15 @@ export function buildHull(M) {
 
   // Langsverbanden: bodemlangsspanten en zijstringer
   const stringerDefs = [
-    { part: 'bottom', s: 0.27, h: 0.12 },
-    { part: 'bottom', s: 0.53, h: 0.12 },
-    { part: 'bottom', s: 0.79, h: 0.12 },
-    { part: 'side', s: 0.3, h: 0.1 },
-    { part: 'side', s: 0.62, h: 0.1 },
+    { part: 'bottom', s: 0.16, h: 0.12 },
+    { part: 'bottom', s: 0.33, h: 0.12 },
+    { part: 'bottom', s: 0.5, h: 0.12 },
+    { part: 'bottom', s: 0.67, h: 0.12 },
+    { part: 'bottom', s: 0.84, h: 0.12 },
+    { part: 'side', s: 0.2, h: 0.1 },
+    { part: 'side', s: 0.42, h: 0.1 },
+    { part: 'side', s: 0.64, h: 0.1 },
+    { part: 'side', s: 0.85, h: 0.1 },
   ];
   for (const side of [1, -1]) {
     for (const d of stringerDefs) {
@@ -351,12 +355,12 @@ function buildDeck(M) {
       g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 2, 0.007, 4, false), weld));
     }
   };
-  for (const z of [-1.55, 1.55]) strip(0.05, 12.6, z);
-  for (const z of [-0.55, 0.55]) { strip(0.05, OPENING.xa - 0.05, z); strip(OPENING.xf + 0.05, 13.2, z); }
-  for (const x of [0.6, 3.6, 6.0, 8.4, 10.2, 11.8]) cross(x);
+  for (const z of [-1.86, 1.86]) strip(0.05, 12.6, z);
+  for (const z of [-0.66, 0.66]) { strip(0.05, OPENING.xa - 0.05, z); strip(OPENING.xf + 0.05, 13.2, z); }
+  for (const x of [0.6, 3.6, 6.6, 10.5, 11.9]) cross(x);
   // luiken in het voordek
   const hatchMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.9 });
-  for (const [x, z, w, d] of [[8.9, 0, 0.9, 0.7], [10.6, -0.45, 0.6, 0.55], [10.6, 0.45, 0.6, 0.55], [12.0, 0, 0.5, 0.45]]) {
+  for (const [x, z, w, d] of [[10.2, 0, 0.9, 0.7], [11.2, -0.5, 0.6, 0.55], [11.2, 0.5, 0.6, 0.55], [12.45, 0, 0.5, 0.45]]) {
     const hm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, d), hatchMat);
     hm.position.set(x, sheerY(x) + 0.006, z);
     g.add(hm);
@@ -401,7 +405,7 @@ export function buildCradle(M, hullY) {
     g.add(pad);
   }
   // langsliggers bouwbed
-  for (const z of [-0.9, 0.9]) {
+  for (const z of [-1.1, 1.1]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.2, 0.2), M.steel);
     b.position.set(5.8, -hullY + 0.1, z);
     b.castShadow = b.receiveShadow = true;

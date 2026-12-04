@@ -4,15 +4,15 @@ import { halfBeam, sheerY, STATIONS, OPENING, openingHalf, openingOutline } from
 // Hoogtes (romp-assenstelsel, m). Het frame staat op het dek, rond de ruimopening.
 const STAGE_L = 1.05;
 export const RIG = {
-  beamZ: 1.48, beamW: 0.2, beamY0: 2.08, beamY1: 2.28,
-  beamX0: 0.75, beamX1: 8.25,
+  beamZ: 1.82, beamW: 0.2, beamY0: 2.08, beamY1: 2.28,
+  beamX0: 0.75, beamX1: 10.05,
   railTop: 2.325,
   truckY0: 2.36, truckY1: 3.25, truckHX: 0.16,
   // portaal hoog genoeg dat de schouder van de robot boven de railligger komt; slanke poten
   girderY0: 3.25, girderY1: 3.49,
   housY0: 3.43, housY1: 4.03,
-  gxMin: 1.1, gxMax: 7.9,
-  czMax: 1.1,
+  gxMin: 1.1, gxMax: 9.7,
+  czMax: 1.45,
   czMin: 0.26, // twee dwarswagens op het portaal: elke wagen blijft aan zijn eigen boord
   byMin: 0.95, byMax: 3.15,
   // robot: las-cobot (bereik ca. 1,4 m), geschaald model

@@ -9,20 +9,20 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Halve breedte op de gangboordlijn (sheer). */
 export function halfBeam(x) {
-  if (x <= 7) return 2.1;
-  const u = clamp((x - 7) / 7, 0, 1);
-  return 2.1 * Math.pow(1 - Math.pow(u, 1.6), 0.85);
+  if (x <= 8) return 2.52;
+  const u = clamp((x - 8) / 6, 0, 1);
+  return 2.52 * Math.pow(1 - Math.pow(u, 1.6), 0.85);
 }
 /** Halve breedte op de knik (chine). */
 export function chineHalf(x) {
-  if (x <= 7) return 1.92;
-  const u = clamp((x - 7) / 6.5, 0, 1);
-  return 1.92 * (1 - Math.pow(u, 1.8));
+  if (x <= 8) return 2.3;
+  const u = clamp((x - 8) / 5.5, 0, 1);
+  return 2.3 * (1 - Math.pow(u, 1.8));
 }
 /** Hoogte onderkant kiel. */
 export function keelY(x) {
-  if (x <= 9.5) return 0;
-  const u = clamp((x - 9.5) / 4.5, 0, 1);
+  if (x <= 10) return 0;
+  const u = clamp((x - 10) / 4, 0, 1);
   return 1.9 * u * u;
 }
 /** Hoogte gangboord. */
@@ -66,10 +66,10 @@ export function inwardNormal(x, part) {
 export const FRAME_SPACING = 0.6;
 export const STATIONS = [];
 for (let i = 1; i <= 22; i++) STATIONS.push(+(i * FRAME_SPACING).toFixed(2));
-export const BULKHEADS = [1.2, 7.8, 10.8];
+export const BULKHEADS = [1.2, 9.6, 11.4];
 
 // Dekopening (ruim) waarin het robotframe staat – vorm volgens de rode lijn
-export const OPENING = { xa: 1.2, xf: 7.8, wa: 1.35, wf: 1.1, r: 0.22 };
+export const OPENING = { xa: 1.2, xf: 9.6, wa: 1.62, wf: 1.32, r: 0.22 };
 /** Halve breedte van de dekopening op langspositie x (0 buiten de opening). */
 export function openingHalf(x) {
   const { xa, xf, wa, wf } = OPENING;
