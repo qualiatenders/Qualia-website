@@ -2,19 +2,22 @@ import * as THREE from 'three';
 import { halfBeam, sheerY, STATIONS, OPENING, openingHalf, openingOutline } from './hullform.js';
 
 // Hoogtes (romp-assenstelsel, m). Het frame staat op het dek, rond de ruimopening.
+const STAGE_L = 1.05;
 export const RIG = {
   beamZ: 1.48, beamW: 0.2, beamY0: 2.08, beamY1: 2.28,
   beamX0: 0.75, beamX1: 8.25,
   railTop: 2.325,
-  truckY0: 2.36, truckY1: 2.52,
-  girderY0: 2.52, girderY1: 2.76,
-  housY0: 2.70, housY1: 3.30,
+  truckY0: 2.36, truckY1: 3.25, truckHX: 0.16,
+  // portaal hoog genoeg dat de schouder van de robot boven de railligger komt; slanke poten
+  girderY0: 3.25, girderY1: 3.49,
+  housY0: 3.43, housY1: 4.03,
   gxMin: 1.1, gxMax: 7.9,
   czMax: 1.1,
   czMin: 0.26, // twee dwarswagens op het portaal: elke wagen blijft aan zijn eigen boord
-  byMin: 1.35, byMax: 2.40,
-  // robot
-  h1: 0.30, a1: 0.15, L2: 0.95, L3: 0.95, Lt: 0.40,
+  byMin: 0.95, byMax: 3.15,
+  // robot: las-cobot (bereik ca. 1,4 m), geschaald model
+  K: 0.72,
+  h1: 0.30 * 0.72, a1: 0.15 * 0.72, L2: 0.95 * 0.72, L3: 0.95 * 0.72, Lt: 0.40 * 0.72,
 };
 
 function box(w, h, d, mat, x, y, z) {
@@ -120,15 +123,16 @@ export function buildRig(M) {
   // ---------- Portaal (rijdt over de rails) ----------
   const gantry = new THREE.Group(); gantry.name = 'portaal';
   for (const side of [1, -1]) {
-    const truck = box(0.6, R.truckY1 - R.truckY0, 0.24, M.rvs, 0, (R.truckY0 + R.truckY1) / 2, side * R.beamZ);
-    gantry.add(truck);
-    for (const dx of [-0.19, 0.19]) gantry.add(box(0.11, 0.035, 0.09, M.rail, dx, R.railTop + 0.017, side * (R.beamZ + 0.03)));
-    // aandrijving: servomotor + vertraging boven op de truck
-    const gb = box(0.15, 0.12, 0.13, M.rvsDark, 0.18, R.truckY1 + 0.06, side * (R.beamZ - 0.03));
+    // wagen op de rail + slanke poot naar de portaalliggers
+    gantry.add(box(2 * R.truckHX, 0.16, 0.24, M.rvs, 0, R.truckY0 + 0.08, side * R.beamZ));
+    gantry.add(box(0.16, R.truckY1 - R.truckY0 - 0.16, 0.16, M.rvs, 0, (R.truckY0 + 0.16 + R.truckY1) / 2, side * R.beamZ));
+    for (const dx of [-(R.truckHX - 0.05), R.truckHX - 0.05]) gantry.add(box(0.08, 0.035, 0.09, M.rail, dx, R.railTop + 0.017, side * (R.beamZ + 0.03)));
+    // aandrijving: servomotor + vertraging aan de buitenkant van de wagen
+    const gb = box(0.15, 0.12, 0.1, M.rvsDark, 0.0, R.truckY0 + 0.1, side * (R.beamZ + 0.17));
     gantry.add(gb);
-    const motor = cyl(0.05, 0.22, M.robotDark); motor.rotation.z = Math.PI / 2; motor.position.set(0.0, R.truckY1 + 0.08, side * (R.beamZ - 0.03));
+    const motor = cyl(0.05, 0.2, M.robotDark); motor.position.set(0.0, R.truckY0 + 0.26, side * (R.beamZ + 0.17));
     gantry.add(motor);
-    const cap = cyl(0.052, 0.03, M.accent); cap.rotation.z = Math.PI / 2; cap.position.set(-0.12, R.truckY1 + 0.08, side * (R.beamZ - 0.03)); gantry.add(cap);
+    const cap = cyl(0.052, 0.03, M.accent); cap.position.set(0.0, R.truckY0 + 0.37, side * (R.beamZ + 0.17)); gantry.add(cap);
   }
   const span = 2 * (R.beamZ + 0.1);
   for (const dx of [-0.2, 0.2]) {
@@ -147,12 +151,13 @@ export function buildRig(M) {
     carriage.add(box(0.24, housH, 0.24, M.robot, 0, (R.housY0 + R.housY1) / 2, 0));
     carriage.add(box(0.245, 0.05, 0.245, M.robotDark, 0, R.housY1 - 0.02, 0));
     const zm = cyl(0.045, 0.18, M.robotDark); zm.position.set(0, R.housY1 + 0.09, 0); carriage.add(zm);
-    const stage = box(0.19, 0.66, 0.19, M.robot, 0, 0, 0);
-    const stage2 = box(0.15, 0.7, 0.15, M.robot, 0, 0, 0);
-    carriage.add(stage, stage2);
+    // telescopische Y-as: drie in elkaar schuivende delen
+    const stages = [0.13, 0.16, 0.19].map((w, i) => box(w, STAGE_L, w, i === 1 ? M.rvsDark : M.rvs, 0, 0, 0));
+    stages.forEach((st) => carriage.add(st));
+    const stage = stages[2], stage2 = stages[0];
     const robot = buildRobot(M);
     carriage.add(robot.base);
-    return { carriage, stage, stage2, robot };
+    return { carriage, stage, stage2, stages, robot };
   };
   const A = makeCarriage(), B = makeCarriage();
   gantry.add(A.carriage);
@@ -171,11 +176,10 @@ export function buildRig(M) {
     frame, gantry, carriage, stage, stage2, robot, robotB, chain, steelParts, railParts,
     setAxes(gx, cz, by) {
       gantry.position.x = gx;
-      const e = R.byMax - by;
+      const T = R.housY1 - 0.03, step = Math.max(0, T - STAGE_L - by) / 2;
       for (const C of [A, B]) {
         C.carriage.position.z = cz;
-        C.stage.position.y = R.housY0 - 0.04 - e / 2 + 0.33;
-        C.stage2.position.y = by + 0.35;
+        C.stages.forEach((st, i) => { st.position.y = by + i * step + STAGE_L / 2; });
         C.robot.base.position.y = by;
       }
       chain.update(gx); chainB.update(gx);
@@ -220,7 +224,8 @@ function buildChain(M) {
 }
 
 function buildRobot(M) {
-  const R = RIG;
+  // gebouwd op de basismaat en daarna als geheel geschaald (RIG.K)
+  const R = { h1: 0.30, a1: 0.15, L2: 0.95, L3: 0.95, Lt: 0.40 };
   const base = new THREE.Group(); base.name = 'robot';
   const flange = cyl(0.17, 0.04, M.robotDark); flange.position.y = -0.02; base.add(flange);
   const j1 = new THREE.Group(); base.add(j1);
@@ -262,6 +267,7 @@ function buildRobot(M) {
   nozzle.rotation.z = -Math.PI / 2; nozzle.position.x = 0.34; nozzle.castShadow = true; j6.add(nozzle);
   const tip = new THREE.Object3D(); tip.position.x = R.Lt; j6.add(tip);
 
+  base.scale.setScalar(RIG.K);
   const robot = {
     base, j1, j2, j3, j4, j5, j6, tip,
     q: [0, 0, 0, 0, 0, 0],

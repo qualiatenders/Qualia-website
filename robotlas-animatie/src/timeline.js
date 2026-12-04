@@ -89,14 +89,14 @@ export function buildSeams() {
       }
       const cum = [0];
       for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
-      const axes = { gx: x - face * DECK_REACH, cz: side * 0.8, by: RIG.byMax };
+      const axes = { gx: x - face * DECK_REACH, cz: side * 1.1, by: 2.75 };
       seams.push({ x, face, side, deck: true, axes, pts: P, dirs, cum, length: cum[cum.length - 1], uKnik: 0, iKnik: 0,
         midB: P[0], midS: P[5], curve: new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.2) });
     }
   }
   return seams;
 }
-export const DECK_REACH = 1.6;
+export const DECK_REACH = 1.1;
 
 export function seamDirAt(seam, u) {
   const L = u * seam.length, c = seam.cum;
@@ -111,7 +111,7 @@ function byFor(gx, cz, seam, i) {
   const p = seam.pts[i], d = seam.dirs[i];
   const wc = p.clone().addScaledVector(d, -RIG.Lt);
   const horiz = Math.max(0, Math.hypot(wc.x - gx, wc.z - cz) - RIG.a1);
-  const reach = 1.55;
+  const reach = 1.55 * RIG.K;
   const dy = Math.sqrt(Math.max(0.04, reach * reach - horiz * horiz));
   return Math.max(RIG.byMin, Math.min(RIG.byMax, wc.y + RIG.h1 + dy));
 }
@@ -144,7 +144,7 @@ export const HOME = { gx: 1.4, cz: 0.8, by: RIG.byMax };
 export function parkTarget(axes) {
   const base = new THREE.Vector3(axes.gx, axes.by, axes.cz);
   const d = new THREE.Vector3(0.35, -1, 0).normalize();
-  return { tip: base.clone().add(new THREE.Vector3(0.95, -1.35, 0)), dir: d };
+  return { tip: base.clone().add(new THREE.Vector3(0.95 * RIG.K, -1.35 * RIG.K, 0)), dir: d };
 }
 
 // ---------- Programma (volgorde van bewegingen), herhaalt zich ----------
@@ -153,7 +153,7 @@ function viaDown(gx, sgForce) {
   const vz = 0.85;
   const axes = { gx, cz: vz, by: RIG.byMax };
   const sg = sgForce || (gx > (OPENING.xa + OPENING.xf) / 2 ? -1 : 1);
-  return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55, vz), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
+  return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55 * RIG.K, vz), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
 }
 export function buildProgram(seams) {
   const segs = [];
@@ -189,6 +189,11 @@ export function buildProgram(seams) {
     const a0 = weldAxes(s, 0), a1 = weldAxes(s, 1);
     const groupChange = s.deck && (state.side !== s.side || state.face !== s.face);
     if (elbow !== state.elbow || groupChange) {
+      if (state.elbow === 'low' && state.side && state.tip.z * state.side > 0.6) {
+        // eerst vrij van de zijhuid naar een punt midden in het eigen boord
+        const vax = { ...state.axes, cz: state.side * 0.55, by: 2.4 };
+        push(1.3, { axes: vax, tip: new THREE.Vector3(vax.gx, 0.8, state.side * 0.8), dir: new THREE.Vector3(0.3, -1, 0).normalize(), elbow: 'low', side: state.side, face: state.face }, 'travel');
+      }
       leaveDeck();
       if (s.deck) {
         switchElbow(Math.max(RIG.gxMin, Math.min(RIG.gxMax, a0.gx)), 'high');
@@ -201,12 +206,12 @@ export function buildProgram(seams) {
     const back = s.deck ? 0.12 : 0.3;
     // boven dek: van boven aankomen, zijwaarts naar binnen terugtrekken (vrij van railligger en portaal)
     // boven dek: wachten recht boven de naad (net boven de dekspanten), langs de naad omlaag naar het startpunt
-    const over = s.deck ? new THREE.Vector3(end.x, sheerY(s.x) + 0.95, end.z - s.side * 0.1) : null;
+    const over = s.deck ? new THREE.Vector3(end.x, sheerY(s.x) + 0.95, end.z - s.side * 0.25) : null;
     const pre = s.deck ? over.clone() : start.clone().addScaledVector(d0, -back);
     const post = s.deck ? over.clone() : end.clone().addScaledVector(d1, -back);
     if (!s.deck && state.elbow === 'low' && (state.tip.z * s.side > 0.6 || k === 0)) {
       // van de zijkant naar de bodem: eerst omhoog-binnen langs een tussenpunt aan het eigen boord
-      const vax = { gx: Math.max(1.6, a0.gx), cz: s.side * 0.55, by: RIG.byMax };
+      const vax = { gx: Math.max(1.6, a0.gx), cz: s.side * 0.55, by: 2.4 };
       push(1.3, { axes: vax, tip: new THREE.Vector3(vax.gx + s.face * 0.35, 0.8, s.side * 0.8), dir: new THREE.Vector3(s.face * 0.3, -1, 0).normalize(), elbow, side: s.side, face: s.face }, 'travel', k);
     }
     push(far ? 2.6 : 2.0, { axes: a0, tip: pre, dir: d0, elbow, side: s.side, face: s.face }, 'travel', k);

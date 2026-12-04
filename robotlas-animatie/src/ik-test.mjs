@@ -28,6 +28,10 @@ for (let i = 1; i < tr.n - 1; i++) {
   const pts = [];
   for (let k = 0; k <= 6; k++) pts.push(sh.clone().lerp(el, k / 6), el.clone().lerp(wr, k / 6));
   let hit = null;
+  if (st && (key === 'weld' || key === 'approach' || key === 'retract')) {
+    const wc = st.tip.clone().addScaledVector(st.dir, -RIG.Lt);
+    if (wc.distanceTo(wr) > 0.01) { hit = 'onbereikbaar'; globalThis.HP = wc.clone(); globalThis.HSE = [sh.clone(), el.clone(), wr.clone()]; }
+  }
   // spiegelvlak: de andere robot is het spiegelbeeld in z=0
   const tipP = wr.clone().add(new THREE.Vector3(RIG.Lt*0.0,0,0));
   { const st2 = st; if (st2 && Math.min(st2.tip.z, wr.z) < 0.04) hit = 'andere robot (toorts)'; }
@@ -46,9 +50,10 @@ for (let i = 1; i < tr.n - 1; i++) {
     // portaal: twee liggers over de volle breedte, wagens op de rails
     const ar = 0.075; // armstraal
     for (const dx of [-0.2, 0.2]) if (Math.abs(P.x - gx - dx) < 0.07 + ar && P.y > RIG.girderY0 - ar && P.y < RIG.girderY1 + 0.03 + ar && az < RIG.beamZ + 0.2) { hit = 'portaal'; globalThis.HP = P.clone(); globalThis.HSE = [sh.clone(), el.clone(), wr.clone()]; }
-    if (Math.abs(P.x - gx) < 0.3 + ar && az > RIG.beamZ - 0.12 - ar && P.y > RIG.truckY0 - ar && P.y < RIG.truckY1 + 0.15 + ar) hit = 'portaalwagen';
+    if (Math.abs(P.x - gx) < RIG.truckHX + ar && az > RIG.beamZ - 0.12 - ar && az < RIG.beamZ + 0.12 + ar && P.y > RIG.truckY0 - ar && P.y < RIG.truckY0 + 0.16 + ar) hit = 'portaalwagen';
+    if (Math.abs(P.x - gx) < 0.08 + ar && Math.abs(az - RIG.beamZ) < 0.08 + ar && P.y > RIG.truckY0 && P.y < RIG.truckY1) hit = 'portaalpoot';
   }
-  if (hit) { const kk = key + '/' + hit; (globalThis.SUM ??= {})[kk] = (SUM[kk] || 0) + 1; hits++; if (process.env.ALL || c++ < +(process.env.NP ?? 12)) console.log('BOTSING', hit, t.toFixed(2), key, st?.seg.seam, seams[st?.seg.seam]?.x, seams[st?.seg.seam]?.side, 'u', (st?.u ?? 0).toFixed(2), 'tipY', st?.tip.y.toFixed(2), 'tipZ', st?.tip.z.toFixed(2), 'by', by.toFixed(2), 'cz', cz.toFixed(2), 'deck', !!seams[st?.seg.seam]?.deck, hit === 'portaal' || hit === 'dek' || hit === 'andere robot' ? 'P ' + HP.toArray().map((v) => v.toFixed(2)) + ' sh/el/wr ' + HSE.map((v) => v.toArray().map((w) => w.toFixed(2)).join(',')).join(' | ') + ' gx ' + gx.toFixed(2) : ''); }
+  if (hit) { const kk = key + '/' + hit; (globalThis.SUM ??= {})[kk] = (SUM[kk] || 0) + 1; hits++; if (process.env.ALL || c++ < +(process.env.NP ?? 12)) console.log('BOTSING', hit, t.toFixed(2), key, st?.seg.seam, seams[st?.seg.seam]?.x, seams[st?.seg.seam]?.side, 'u', (st?.u ?? 0).toFixed(2), 'tipY', st?.tip.y.toFixed(2), 'tipZ', st?.tip.z.toFixed(2), 'by', by.toFixed(2), 'cz', cz.toFixed(2), 'deck', !!seams[st?.seg.seam]?.deck, hit === 'portaal' || hit === 'dek' || hit === 'andere robot' || hit === 'onbereikbaar' ? 'P ' + HP.toArray().map((v) => v.toFixed(2)) + ' sh/el/wr ' + HSE.map((v) => v.toArray().map((w) => w.toFixed(2)).join(',')).join(' | ') + ' gx ' + gx.toFixed(2) : ''); }
 }
 for (const [k, S] of Object.entries(stats)) console.log(k.padEnd(10), 'n', S.n, 'max gewrichtssnelheid', S.maxRate.toFixed(2), 'rad/s @', S.at.toFixed(1));
 console.log('botsingen (samples):', hits, JSON.stringify(globalThis.SUM || {}));
