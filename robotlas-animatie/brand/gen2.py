@@ -53,7 +53,15 @@ def lockup(c=WHITE):  # beeldmerk links, woordmerk rechts; merk-hoogte = 1,25 ×
     return (f'<g transform="translate(-11.1 -17.6) scale(0.925)">{mark_body(c)}</g>'
             f'<g transform="translate(92 0)">{wordmark(c)}</g>')
 
+def lockup_robotics(c=WHITE):
+    # woordmerk + ROBOTICS eronder, over de volle breedte gespatieerd
+    sub = (f'<text x="1" y="93" fill="{c}" font-family="Helvetica Neue, Helvetica, Inter, Arial, sans-serif" '
+           f'font-size="20" font-weight="600" textLength="{WM_W - 2}" lengthAdjust="spacing">ROBOTICS</text>')
+    return wordmark(c) + sub
+
 files = {
+  'inhull-robotics-white.svg': svg((0, -1, WM_W, 96), lockup_robotics(WHITE)),
+  'inhull-robotics-black.svg': svg((0, -1, WM_W, 96), lockup_robotics(BLACK)),
   'inhull-logo-white.svg': svg((0, -1, WM_W, 64), wordmark(WHITE)),
   'inhull-logo-black.svg': svg((0, -1, WM_W, 64), wordmark(BLACK)),
   'inhull-mark-white.svg': svg((12, 15, 76, 76), mark_body(WHITE)),
