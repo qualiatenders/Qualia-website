@@ -166,6 +166,11 @@ export function buildRig(M) {
   mirror.add(B.carriage);
   gantry.add(mirror);
   const carriage = A.carriage, stage = A.stage, stage2 = A.stage2, robot = A.robot, robotB = B.robot;
+  // Lasstroombron per robot op het einde van de portaalliggers (boven de poot), slangpakket via korte kabelrups
+  const wA = buildWelder(M), wB = buildWelder(M);
+  gantry.add(wA); mirror.add(wB);
+  const zcA = buildGirderChain(M), zcB = buildGirderChain(M);
+  gantry.add(zcA.mesh); mirror.add(zcB.mesh);
 
   const chain = buildChain(M);
   frame.add(chain.mesh);
@@ -184,6 +189,64 @@ export function buildRig(M) {
         C.robot.base.position.y = by;
       }
       chain.update(gx); chainB.update(gx);
+      zcA.update(cz); zcB.update(cz);
+    },
+  };
+}
+
+/** Lasstroombron + draadhaspel, staand op de portaalliggers boven de poot (+z-zijde). */
+export const WELDER = { z0: 1.7, z1: 2.04, hx: 0.31, h: 0.46 };
+function buildWelder(M) {
+  const R = RIG, W = WELDER, g = new THREE.Group();
+  const zc = (W.z0 + W.z1) / 2, wz = W.z1 - W.z0, y0 = R.girderY1 + 0.03;
+  // console op de liggers
+  g.add(box(2 * W.hx + 0.06, 0.03, wz + 0.04, M.rvs, 0, R.girderY1 + 0.015, zc));
+  // stroombron
+  const body = box(2 * W.hx, W.h, wz, M.robotDark, 0, y0 + W.h / 2, zc); g.add(body);
+  g.add(box(2 * W.hx + 0.01, 0.03, wz + 0.01, M.accent, 0, y0 + W.h - 0.06, zc)); // accentband
+  // bedieningspaneel aan de binnenzijde (naar de robot toe) met display en knoppen
+  const panel = box(0.3, 0.2, 0.01, M.robot, 0.08, y0 + W.h * 0.55, W.z0 - 0.005);
+  panel.rotation.y = 0; g.add(panel);
+  const disp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.006), new THREE.MeshStandardMaterial({ color: 0x0b2a33, emissive: 0x1e9bd7, emissiveIntensity: 0.9, roughness: 0.3 }));
+  disp.position.set(0.03, y0 + W.h * 0.6, W.z0 - 0.012); g.add(disp);
+  for (const dx of [0.14, 0.19]) { const k = cyl(0.016, 0.02, M.rvs, 12); k.rotation.x = Math.PI / 2; k.position.set(dx, y0 + W.h * 0.6, W.z0 - 0.015); g.add(k); }
+  // ventilatierooster aan de buitenzijde
+  for (let i = 0; i < 6; i++) g.add(box(0.36, 0.012, 0.006, M.cable, 0, y0 + 0.08 + i * 0.045, W.z1 + 0.003));
+  // handgrepen
+  for (const dx of [-W.hx + 0.06, W.hx - 0.06]) g.add(box(0.025, 0.025, wz * 0.7, M.rvs, dx, y0 + W.h + 0.03, zc));
+  // draadhaspel (afgedekt) bovenop
+  const drum = cyl(0.13, 0.12, M.rvs, 28); drum.rotation.x = Math.PI / 2; drum.position.set(-0.08, y0 + W.h + 0.15, zc); g.add(drum);
+  const hub = cyl(0.04, 0.125, M.accent, 16); hub.rotation.x = Math.PI / 2; hub.position.copy(drum.position); g.add(hub);
+  const sup = box(0.3, 0.02, 0.16, M.rvsDark, -0.08, y0 + W.h + 0.01, zc); g.add(sup);
+  // aansluiting slangpakket (euro-connector) naar de kabelrups
+  const euro = cyl(0.03, 0.06, M.rvs, 14); euro.rotation.x = Math.PI / 2; euro.position.set(0.36, R.girderY1 + 0.06, W.z0 - 0.02); g.add(euro);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/** Korte kabelrups langs de voorzijde van de liggers: van de stroombron naar de dwarswagen. */
+function buildGirderChain(M) {
+  const R = RIG, pitch = 0.04, r = 0.05, x = 0.37, yl = R.girderY1 - 0.02, zf = WELDER.z0 - 0.03;
+  const runLen = 1.5, n = Math.floor((runLen + Math.PI * r) / pitch);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.035, 0.036), M.cable, n);
+  mesh.castShadow = true;
+  const tray = box(0.07, 0.01, runLen + 0.05, M.rvs, x, yl - 0.025, zf - runLen / 2); // goot
+  const g = new THREE.Group(); g.add(mesh); g.add(tray);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), e = new THREE.Euler();
+  return {
+    mesh: g,
+    update(cz) {
+      const sm = Math.max(0, zf - (cz + 0.32)); // meenemer aan de dwarswagen
+      const sb = (runLen + sm) / 2;
+      for (let i = 0; i < n; i++) {
+        const sArc = i * pitch;
+        let ang = 0;
+        if (sArc < sb) p.set(x, yl, zf - sArc);
+        else if (sArc < sb + Math.PI * r) { const a = (sArc - sb) / r; p.set(x, yl + r - Math.cos(a) * r, zf - sb - Math.sin(a) * r); ang = a; }
+        else { const u = sArc - sb - Math.PI * r; p.set(x, yl + 2 * r, Math.min(zf - sm, zf - sb + u)); ang = Math.PI; }
+        e.set(-ang, 0, 0); q.setFromEuler(e); m.compose(p, q, sc); mesh.setMatrixAt(i, m);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

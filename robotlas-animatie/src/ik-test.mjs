@@ -52,6 +52,7 @@ for (let i = 1; i < tr.n - 1; i++) {
     for (const dx of [-0.2, 0.2]) if (Math.abs(P.x - gx - dx) < 0.07 + ar && P.y > RIG.girderY0 - ar && P.y < RIG.girderY1 + 0.03 + ar && az < RIG.beamZ + 0.2) { hit = 'portaal'; globalThis.HP = P.clone(); globalThis.HSE = [sh.clone(), el.clone(), wr.clone()]; }
     if (Math.abs(P.x - gx) < RIG.truckHX + ar && az > RIG.beamZ - 0.12 - ar && az < RIG.beamZ + 0.12 + ar && P.y > RIG.truckY0 - ar && P.y < RIG.truckY0 + 0.16 + ar) hit = 'portaalwagen';
     if (Math.abs(P.x - gx) < 0.08 + ar && Math.abs(az - RIG.beamZ) < 0.08 + ar && P.y > RIG.truckY0 && P.y < RIG.truckY1) hit = 'portaalpoot';
+    if (Math.abs(P.x - gx) < 0.4 + ar && az > 1.6 - ar && P.y > RIG.girderY1 - 0.08 - ar) hit = 'lasmachine';
   }
   if (hit) { const kk = key + '/' + hit; (globalThis.SUM ??= {})[kk] = (SUM[kk] || 0) + 1; hits++; if (process.env.ALL || c++ < +(process.env.NP ?? 12)) console.log('BOTSING', hit, t.toFixed(2), key, st?.seg.seam, seams[st?.seg.seam]?.x, seams[st?.seg.seam]?.side, 'u', (st?.u ?? 0).toFixed(2), 'tipY', st?.tip.y.toFixed(2), 'tipZ', st?.tip.z.toFixed(2), 'by', by.toFixed(2), 'cz', cz.toFixed(2), 'deck', !!seams[st?.seg.seam]?.deck, hit === 'portaal' || hit === 'dek' || hit === 'andere robot' || hit === 'onbereikbaar' ? 'P ' + HP.toArray().map((v) => v.toFixed(2)) + ' sh/el/wr ' + HSE.map((v) => v.toArray().map((w) => w.toFixed(2)).join(',')).join(' | ') + ' gx ' + gx.toFixed(2) : ''); }
 }
