@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeMaterials } from './materials.js';
 import { buildHull, buildCradle } from './hull.js';
 import { buildRig } from './rig.js';
+import { buildWorkshop } from './workshop.js';
 import { buildHall } from './hall.js';
 import { buildSeams, buildProgram, clamp01, HOLD_PLANES } from './timeline.js';
 import { computeJointTrack } from './motion.js';
@@ -69,6 +70,10 @@ const rig = buildRig(M);
 rig.frame.position.copy(OFF);
 scene.add(rig.frame);
 holdLight.position.copy(Wv(4.5, 1.6, 0));
+// opbouw naast de boot, handmatig gelast door twee lassers
+const workshop = buildWorkshop(M);
+workshop.group.position.set(1.5, 0, 7.6);
+scene.add(workshop.group);
 
 // ---------------------------------------------------------------- lasprogramma
 // Twee robots op één portaal: het programma is voor bakboord, stuurboord last tegelijk het spiegelbeeld.
@@ -131,7 +136,7 @@ function makeArc() {
   scene.add(sparks);
   return { group, sprite, light, geo, sparks };
 }
-const arcs = [makeArc(), makeArc()];
+const arcs = [makeArc(), makeArc(), makeArc(), makeArc()];
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // ---------------------------------------------------------------- post
@@ -185,10 +190,12 @@ function setTime(t) {
       b.material.emissiveIntensity = p < 1 ? 0.9 : Math.max(0, 0.9 * (1 - (t - w[1]) / 1.6));
     }
   });
-  const tips = [tipW, rig.robotB.tip.getWorldPosition(new THREE.Vector3())];
+  const ws = workshop.update(t);
+  const tips = [tipW, rig.robotB.tip.getWorldPosition(new THREE.Vector3()), ws[0].tip, ws[1].tip];
+  const ons = [arcOn, arcOn, ws[0].on, ws[1].on];
   arcs.forEach((A, ai) => {
-    A.group.visible = A.sparks.visible = arcOn;
-    if (!arcOn) return;
+    A.group.visible = A.sparks.visible = ons[ai];
+    if (!ons[ai]) return;
     const tw = tips[ai];
     A.group.position.copy(tw);
     const fl = 0.75 + 0.25 * hash(Math.floor(t * 60) + ai * 17) + 0.15 * Math.sin(t * 91 + ai * 2.1);
