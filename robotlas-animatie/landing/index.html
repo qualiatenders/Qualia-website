@@ -16,7 +16,7 @@
     --font: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
   }
   * { box-sizing: border-box; }
-  html { background: var(--black); -webkit-text-size-adjust: 100%; }
+  html { scroll-behavior: smooth; background: var(--black); -webkit-text-size-adjust: 100%; }
   body { margin: 0; color: var(--white); font: 400 17px/1.55 var(--font); background: var(--black); }
   a { color: inherit; text-decoration: none; }
 
@@ -44,7 +44,18 @@
   .hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .hero::after { content: ""; position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(10,10,11,.75) 0%, rgba(10,10,11,.1) 30%, rgba(10,10,11,.15) 55%, rgba(10,10,11,.95) 100%); }
-  .hero-text { position: absolute; z-index: 2; left: clamp(20px, 4vw, 56px); right: clamp(20px, 4vw, 56px); bottom: clamp(36px, 7vh, 80px); }
+  .hero-text { position: absolute; z-index: 2; left: clamp(20px, 4vw, 56px); right: clamp(20px, 4vw, 56px); bottom: clamp(96px, 13vh, 130px); }
+  .scroll { position: absolute; z-index: 3; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px;
+            font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: #d6d7d9; }
+  .scroll i { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgba(244,244,242,.45); border-radius: 50%; animation: bob 1.8s ease-in-out infinite; }
+  .scroll svg { width: 16px; height: 16px; }
+  .scroll:hover i { background: var(--white); color: var(--black); }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(7px); } }
+  .btn-3d { gap: 12px; padding: 13px 20px 13px 16px; box-shadow: 0 0 0 0 rgba(244,244,242,.5); animation: pulse 2.6s ease-out infinite; }
+  .btn-3d svg { width: 18px; height: 18px; }
+  .btn-3d .arr { width: 13px; height: 13px; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(244,244,242,.45); } 70%,100% { box-shadow: 0 0 0 14px rgba(244,244,242,0); } }
+  @media (prefers-reduced-motion: reduce) { .scroll i, .btn-3d { animation: none; } }
   .kicker { font-size: 12px; letter-spacing: .28em; text-transform: uppercase; color: #d6d7d9; margin: 0 0 18px; text-shadow: 0 1px 10px rgba(0,0,0,.8); }
   h1 { margin: 0; font-weight: 800; font-size: clamp(46px, 9.5vw, 148px); line-height: .92; letter-spacing: -.035em; text-transform: uppercase; }
   h1 span { color: transparent; -webkit-text-stroke: 1.5px var(--white); }
@@ -83,7 +94,8 @@
     .step, .step:nth-child(3n+1) { padding: 26px 0; border-left: 0; }
     .step + .step { border-top: 1px solid var(--line); }
     .fact + .fact { border-left: 0; border-top: 1px solid var(--line); }
-    nav .btn { padding: 10px 14px; font-size: 11px; }
+    nav .btn { padding: 10px 14px; font-size: 11px; gap: 8px; }
+    nav .btn-3d svg { width: 15px; height: 15px; }
     .logo { height: 32px; }
   }
 </style>
@@ -96,15 +108,18 @@
     <a href="#" aria-label="INHULL">
       <img class="logo" src="inhull-robotics-white.svg" alt="INHULL Robotics">
     </a>
-    <a class="btn" href="https://claude.ai/artifact/XWt6e89c1dujwEVyT8CpZm" target="_blank" rel="noopener">Bekijk in 3D</a>
+    <a class="btn solid btn-3d" href="https://claude.ai/artifact/XWt6e89c1dujwEVyT8CpZm" target="_blank" rel="noopener"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M9 1.8 15.5 5.4V12.6L9 16.2 2.5 12.6V5.4Z M2.5 5.4 9 9 15.5 5.4 M9 9V16.2"/></svg>Bekijk in 3D<svg class="arr" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12 L12 2 M5 2 H12 V9"/></svg></a>
   </nav>
   <div class="hero-text">
     <p class="kicker">Lasrobot voor aluminium casco's</p>
     <h1>Het ruim<br><span>last zichzelf.</span></h1>
   </div>
+  <a class="scroll" href="#hoe" aria-label="Scroll naar beneden">
+    <i><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2V14 M3 9 8 14 13 9"/></svg></i>
+  </a>
 </header>
 
-<section class="how matte">
+<section class="how matte" id="hoe">
   <p class="lead">Aluminium rompen worden nog met de hand afgelast, gebukt in het ruim, tussen spanten en stringers. Lascobots staan op een lastafel en lassen losse onderdelen. <em>Een robot die een aluminium casco van binnenuit aflast, bestaat nog niet.</em></p>
   <h2 class="turn">INHULL verandert dat.</h2>
   <div class="steps">
