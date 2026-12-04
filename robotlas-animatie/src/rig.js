@@ -5,13 +5,13 @@ import { halfBeam, sheerY, STATIONS, OPENING, openingHalf, openingOutline } from
 const STAGE_L = 1.05;
 export const RIG = {
   beamZ: 1.82, beamW: 0.2, beamY0: 2.08, beamY1: 2.28,
-  beamX0: 0.75, beamX1: 10.05,
+  beamX0: 0.75, beamX1: 11.1,
   railTop: 2.325,
   truckY0: 2.36, truckY1: 3.25, truckHX: 0.16,
   // portaal hoog genoeg dat de schouder van de robot boven de railligger komt; slanke poten
   girderY0: 3.25, girderY1: 3.49,
   housY0: 3.43, housY1: 4.03,
-  gxMin: 1.1, gxMax: 9.7,
+  gxMin: 1.1, gxMax: 10.75,
   czMax: 1.45,
   czMin: 0.26, // twee dwarswagens op het portaal: elke wagen blijft aan zijn eigen boord
   byMin: 0.95, byMax: 3.15,
@@ -69,10 +69,11 @@ export function buildRig(M) {
     }
   }
   // Dwarsliggers voor en achter de opening (op het dek)
-  for (const x of [R.beamX0 + 0.1, R.beamX1 - 0.1]) {
+  for (const x of [R.beamX0 + 0.1, R.beamX1 - 0.1].filter((x) => openingHalf(x) === 0)) {
     const t = box(0.2, beamH, 2 * R.beamZ - R.beamW, M.rvs, x, beamCy, 0);
     frame.add(t); steelParts.push(t);
     for (const zz of [-0.6, 0, 0.6]) {
+      if (openingHalf(x) > Math.abs(zz)) continue; // boven de open romp: geen voeten
       const dy = sheerY(x) + 0.004;
       frame.add(box(0.1, R.beamY0 - dy, 0.1, M.rvsDark, x, (R.beamY0 + dy) / 2, zz));
       frame.add(box(0.22, 0.016, 0.22, M.rvs, x, dy + 0.008, zz));

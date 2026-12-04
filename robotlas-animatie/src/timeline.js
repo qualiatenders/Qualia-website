@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hullPoint, inwardNormal, STATIONS, PLATE_T, OPENING, halfBeam, sheerY } from './hullform.js';
+import { section, hullPoint, inwardNormal, STATIONS, PLATE_T, OPENING, BENCH, halfBeam, sheerY } from './hullform.js';
 import { RIG } from './rig.js';
 
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -12,7 +12,7 @@ export { ease, ease5, clamp01, lerp };
 // Per spant twee doorlopende hoeknaden aan de achterzijde van het spant:
 // stuurboord kiel -> knik -> gangboord, bakboord gangboord -> knik -> kiel.
 /** Vlakken in het ruim: achterschot, spanten, voorschot. */
-export const HOLD_PLANES = [OPENING.xa, ...STATIONS.filter((x) => x > OPENING.xa + 1e-6 && x < OPENING.xf - 1e-6), OPENING.xf];
+export const HOLD_PLANES = [OPENING.xa, ...STATIONS.filter((x) => x > OPENING.xa + 1e-6 && x < BENCH.x0)]; // tot aan de voorbank
 
 export function buildSeams() {
   const seams = [];
@@ -28,7 +28,7 @@ export function buildSeams() {
     for (const side of [1, -1]) {
       const pts = [], nrm = [], partOf = [];
       const pc = hullPoint(xc, 'bottom', 1, 1);
-      const s0 = Math.min(0.4, 0.12 / Math.max(0.05, Math.abs(pc[2])));
+      const s0 = Math.min(0.4, (x > 9 ? 0.2 : 0.12) / Math.max(0.05, Math.abs(pc[2])));
       const NB = 16, NS = 14;
       for (let i = 0; i <= NB; i++) {
         const s = s0 + (0.985 - s0) * (i / NB);
@@ -36,7 +36,9 @@ export function buildSeams() {
         const n = inwardNormal(xc, 'bottom'); nrm.push(new THREE.Vector3(0, n[1], side * n[0])); partOf.push(0);
       }
       for (let i = 0; i <= NS; i++) {
-        const s = 0.015 + 0.9 * (i / NS);
+        const { C: Cs, S: Ss } = section(xc);
+        const sTop = Math.min(0.915, (Ss[1] - 0.18 - Cs[1]) / (Ss[1] - Cs[1]));
+        const s = 0.015 + (sTop - 0.015) * (i / NS);
         pts.push(new THREE.Vector3(...hullPoint(xc, 'side', s, side)));
         const n = inwardNormal(xc, 'side'); nrm.push(new THREE.Vector3(0, n[1], side * n[0])); partOf.push(1);
       }
@@ -80,7 +82,7 @@ export function buildSeams() {
       const X = new THREE.Vector3(face, 0, 0);
       const xc = x - face * (PLATE_T / 2 + 0.006);
       const zc = side * (halfBeam(x) - 0.008 - 0.006);
-      const y0 = sheerY(x) + 0.05, y1 = sheerY(x) + 0.79;
+      const y0 = sheerY(x) + 0.05, y1 = sheerY(x) + 0.75;
       const P = [], dirs = [];
       const NN = 10;
       for (let i = 0; i <= NN; i++) {
@@ -117,12 +119,12 @@ function byFor(gx, cz, seam, i, p = seam.pts[i], d = seam.dirs[i]) {
 const gxFor = (seam) => {
   // robot een vak verder dan de las; bij de schotten (rand van de opening) in hetzelfde vak
   let g = seam.x - seam.face * 0.9;
-  if (g < OPENING.xa + 0.45 || g > OPENING.xf - 0.45) g = seam.x - seam.face * 0.55;
+  if (g < OPENING.xa + 0.45 || g > BENCH.x0 - 0.45) g = seam.x - seam.face * 0.55;
   return Math.max(RIG.gxMin, Math.min(RIG.gxMax, g));
 };
 function axesSide(seam) {
   // zijhuid tot onder het dek: Z-as diep uitgeschoven, slede ver naar het boord
-  const gx = gxFor(seam), cz = seam.side * 1.35;
+  const gx = gxFor(seam), cz = seam.side * Math.min(1.35, halfBeam(seam.x) - 1.17);
   return { gx, cz, by: Math.max(RIG.byMin, Math.min(RIG.byMax, seam.midS.y + 0.45)) };
 }
 /** Assen tijdens het lassen: gecoördineerd meebewegen rond de knik. */
@@ -131,7 +133,7 @@ export function weldAxes(seam, u) {
   const B = axesSide(seam);
   // bodem: slede volgt de naad dwarsscheeps mee (brede romp)
   const ub = Math.min(u, seam.uKnik), pz = Math.abs(seam.curve.getPointAt(ub).z);
-  const gx = gxFor(seam), cz = seam.side * Math.max(0.35, Math.min(1.2, pz - 0.8));
+  const gx = gxFor(seam), cz = seam.side * Math.max(0.35, Math.min(Math.min(1.2, halfBeam(seam.x) - 1.32), pz - 0.8));
   const A = { gx, cz, by: byFor(gx, cz, seam, 0, seam.curve.getPointAt(ub), seamDirAt(seam, ub)) };
   const w = ease(clamp01((u - (seam.uKnik - 0.18)) / 0.36));
   return { gx: lerp(A.gx, B.gx, w), cz: lerp(A.cz, B.cz, w), by: lerp(A.by, B.by, w) };
@@ -150,7 +152,7 @@ export function parkTarget(axes) {
 function viaDown(gx, sgForce) {
   const vz = 0.85;
   const axes = { gx, cz: vz, by: RIG.byMax };
-  const sg = sgForce || (gx > (OPENING.xa + OPENING.xf) / 2 ? -1 : 1);
+  const sg = sgForce || (gx > (OPENING.xa + BENCH.x0) / 2 ? -1 : 1);
   return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55 * RIG.K, vz), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
 }
 export function buildProgram(seams) {
@@ -164,7 +166,7 @@ export function buildProgram(seams) {
   };
   // elleboog wisselen via gestrekte arm in het ruim
   const switchElbow = (gx, elbow, linear = false, sg = 0) => {
-    const v = viaDown(Math.min(gx, OPENING.xf - 1.0), sg);
+    const v = viaDown(Math.min(gx, BENCH.x0 - 1.0), sg);
     push(2.4, { ...v, elbow: state.elbow, side: undefined, face: undefined }, linear ? 'move' : 'travel');
     push(2.0, { ...v, elbow }, 'travel');
   };
@@ -175,7 +177,7 @@ export function buildProgram(seams) {
     const s = state.seamRef;
     // omgekeerde route van het binnenkomen: PTP naar het tussenpunt in de opening
     const m = midFor(s, state.axes);
-    m.tip.x = Math.max(OPENING.xa + 0.5, Math.min(OPENING.xf - 0.5, state.axes.gx + s.face * 0.75)); m.tip.y = 1.6; m.tip.z = s.side * 0.78;
+    m.tip.x = Math.max(OPENING.xa + 0.5, Math.min(BENCH.x0 - 0.5, state.axes.gx + s.face * 0.75)); m.tip.y = 1.6; m.tip.z = s.side * 0.78;
     // toorts recht omlaag, zodat de pols niet naar de middenlijn (andere robot) zwaait
     m.dir = new THREE.Vector3(s.face * 0, -1, 0).normalize();
     push(2.2, { ...m, seamRef: s }, 'travel');

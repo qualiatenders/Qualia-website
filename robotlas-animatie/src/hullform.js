@@ -9,20 +9,20 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Halve breedte op de gangboordlijn (sheer). */
 export function halfBeam(x) {
-  if (x <= 8) return 2.52;
-  const u = clamp((x - 8) / 6, 0, 1);
-  return 2.52 * Math.pow(1 - Math.pow(u, 1.6), 0.85);
+  if (x <= 8.5) return 2.52;
+  const u = clamp((x - 8.5) / 5.5, 0, 1);
+  return 2.52 * Math.pow(1 - Math.pow(u, 2.4), 0.55); // volle, ronde boeg
 }
 /** Halve breedte op de knik (chine). */
 export function chineHalf(x) {
-  if (x <= 8) return 2.3;
-  const u = clamp((x - 8) / 5.5, 0, 1);
-  return 2.3 * (1 - Math.pow(u, 1.8));
+  if (x <= 8.5) return 2.3;
+  const u = clamp((x - 8.5) / 5.0, 0, 1);
+  return 2.3 * Math.pow(1 - Math.pow(u, 2.4), 0.6);
 }
 /** Hoogte onderkant kiel. */
 export function keelY(x) {
-  if (x <= 10) return 0;
-  const u = clamp((x - 10) / 4, 0, 1);
+  if (x <= 10.5) return 0;
+  const u = clamp((x - 10.5) / 3.5, 0, 1);
   return 1.9 * u * u;
 }
 /** Hoogte gangboord. */
@@ -66,17 +66,18 @@ export function inwardNormal(x, part) {
 export const FRAME_SPACING = 0.6;
 export const STATIONS = [];
 for (let i = 1; i <= 22; i++) STATIONS.push(+(i * FRAME_SPACING).toFixed(2));
-export const BULKHEADS = [1.2, 9.6, 11.4];
+export const BULKHEADS = [1.2, 12.0];
 
-// Dekopening (ruim) waarin het robotframe staat – vorm volgens de rode lijn
-export const OPENING = { xa: 1.2, xf: 9.6, wa: 1.62, wf: 1.32, r: 0.22 };
+// Open romp: alleen een smal gangboord (0,9 m) en een klein voordek in de punt
+export const OPENING = { xa: 1.2, xf: 12.0, side: 0.9, r: 0.3 };
 /** Halve breedte van de dekopening op langspositie x (0 buiten de opening). */
 export function openingHalf(x) {
-  const { xa, xf, wa, wf } = OPENING;
+  const { xa, xf, side } = OPENING;
   if (x < xa || x > xf) return 0;
-  const u = (x - xa) / (xf - xa);
-  return wa + (wf - wa) * Math.pow(u, 1.6);
+  return halfBeam(x) - side;
 }
+// Voorbank dwarsscheeps in de punt, tegen het voorschot (achterkant voordek)
+export const BENCH = { x0: 11.43, x1: 11.99, top: 1.62 };
 /** Omtrek van de dekopening als polygoon [x, z] (tegen de klok in, van bovenaf gezien). */
 export function openingOutline(n = 40) {
   const { xa, xf, r } = OPENING;

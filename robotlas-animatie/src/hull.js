@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   L, section, hullPoint, inwardNormal, halfBeam, sheerY, keelY, chineHalf,
-  STATIONS, BULKHEADS, isBulkhead, PLATE_T, floorTop, OPENING, openingHalf, openingOutline,
+  STATIONS, BULKHEADS, isBulkhead, PLATE_T, floorTop, OPENING, openingHalf, openingOutline, BENCH,
 } from './hullform.js';
 
 /** Huidvlak (bodem of zijde, één boordzijde) als raster. */
@@ -357,16 +357,49 @@ function buildDeck(M) {
   };
   for (const z of [-1.86, 1.86]) strip(0.05, 12.6, z);
   for (const z of [-0.66, 0.66]) { strip(0.05, OPENING.xa - 0.05, z); strip(OPENING.xf + 0.05, 13.2, z); }
-  for (const x of [0.6, 3.6, 6.6, 10.5, 11.9]) cross(x);
-  // luiken in het voordek
+  for (const x of [0.6, 12.55]) cross(x);
+  // ankerluik in het voordek + scharnier en handgreep
   const hatchMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.9 });
-  for (const [x, z, w, d] of [[10.2, 0, 0.9, 0.7], [11.2, -0.5, 0.6, 0.55], [11.2, 0.5, 0.6, 0.55], [12.45, 0, 0.5, 0.45]]) {
-    const hm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, d), hatchMat);
-    hm.position.set(x, sheerY(x) + 0.006, z);
-    g.add(hm);
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.006, d + 0.06), weld);
-    rim.position.set(x, sheerY(x) + 0.005, z);
-    g.add(rim);
+  {
+    const x = 13.0, w = 0.5, d = 0.42, y = sheerY(x);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), M.aluFrame);
+    lid.position.set(x, y + 0.02, 0); lid.castShadow = true; g.add(lid);
+    const gap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.01, d + 0.02), hatchMat);
+    gap.position.set(x, y + 0.008, 0); g.add(gap);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.012, d + 0.08), weld);
+    rim.position.set(x, y + 0.007, 0); g.add(rim);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, d * 0.8, 8), M.aluFrame);
+    hinge.rotation.x = Math.PI / 2; hinge.position.set(x - w / 2 + 0.01, y + 0.03, 0); g.add(hinge);
+    const grip = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.007, 6, 12, Math.PI), M.aluFrame);
+    grip.rotation.y = Math.PI / 2; grip.position.set(x + w / 2 - 0.07, y + 0.026, 0); g.add(grip);
+    // kikkers (bolders) op het voordek
+    for (const z of [-0.55, 0.55]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.05), M.aluFrame);
+      c.position.set(12.45, sheerY(12.45) + 0.07, z); g.add(c);
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), M.aluFrame);
+      st.position.set(12.45, sheerY(12.45) + 0.03, z); g.add(st);
+    }
+  }
+  // voorbank: dwarsscheeps in de punt, tegen het voorschot
+  {
+    const { x0, x1, top } = BENCH, t = 0.025;
+    const hw = (x, y) => { const { C, S } = section(x); return C[0] + (S[0] - C[0]) * (y - C[1]) / (S[1] - C[1]) - 0.01; };
+    const a = hw(x0, top), b = hw(x1, top);
+    const sh = new THREE.Shape();
+    sh.moveTo(x0, -a); sh.lineTo(x1, -b); sh.lineTo(x1, b); sh.lineTo(x0, a); sh.closePath();
+    const sg = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
+    sg.rotateX(Math.PI / 2);
+    const seat = new THREE.Mesh(sg, M.aluInner);
+    seat.position.y = top; seat.castShadow = seat.receiveShadow = true; g.add(seat);
+    // voorkant bank (front)
+    const { K, C } = section(x0), yt = top - t, r = hw(x0, yt);
+    const fr = new THREE.Shape();
+    fr.moveTo(-r, yt); fr.lineTo(-C[0], C[1]); fr.lineTo(K[0], K[1]); fr.lineTo(C[0], C[1]); fr.lineTo(r, yt); fr.closePath();
+    for (const z of [-0.9, 0, 0.9]) { const hp = new THREE.Path(); hp.absarc(z, yt - 0.3, 0.12, 0, Math.PI * 2, true); fr.holes.push(hp); }
+    g.add(sectionMesh(fr, x0, PLATE_T, M.aluInner));
+    // bankrand (afgeronde voorkant)
+    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2 * a, 10), M.aluFrame);
+    edge.rotation.x = Math.PI / 2; edge.position.set(x0, top - 0.012, 0); g.add(edge);
   }
   return g;
 }
