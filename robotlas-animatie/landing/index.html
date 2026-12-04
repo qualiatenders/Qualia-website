@@ -53,11 +53,13 @@
 
   /* uitleg */
   section.how { padding: clamp(72px, 12vw, 150px) clamp(20px, 4vw, 56px); }
-  .lead { max-width: 1100px; margin: 0 0 clamp(56px, 8vw, 100px); font-size: clamp(28px, 4vw, 56px); line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
+  .lead { max-width: 1100px; margin: 0 0 clamp(56px, 8vw, 100px); font-size: clamp(24px, 3.2vw, 44px); line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
   .lead em { font-style: normal; color: var(--grey); }
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
-  .step { padding: 30px 32px 10px 0; }
-  .step + .step { padding-left: 32px; border-left: 1px solid var(--line); }
+  .step { padding: 30px 32px 34px; border-left: 1px solid var(--line); }
+  .step:nth-child(3n+1) { padding-left: 0; border-left: 0; }
+  .step:nth-child(n+4) { border-top: 1px solid var(--line); }
+  .turn { margin: 0 0 clamp(36px, 5vw, 56px); font-size: clamp(34px, 5.5vw, 80px); line-height: .95; font-weight: 800; letter-spacing: -.03em; text-transform: uppercase; }
   .num { font-size: 13px; letter-spacing: .2em; color: var(--grey); font-weight: 600; }
   .step h3 { margin: 18px 0 10px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; text-transform: uppercase; }
   .step p { margin: 0; color: #b9bbbe; }
@@ -78,7 +80,7 @@
 
   @media (max-width: 820px) {
     .steps, .facts { grid-template-columns: 1fr; }
-    .step, .step + .step { padding: 26px 0; border-left: 0; }
+    .step, .step:nth-child(3n+1) { padding: 26px 0; border-left: 0; }
     .step + .step { border-top: 1px solid var(--line); }
     .fact + .fact { border-left: 0; border-top: 1px solid var(--line); }
     nav .btn { padding: 10px 14px; font-size: 11px; }
@@ -99,36 +101,49 @@
   <div class="hero-text">
     <p class="kicker">Lasrobot voor aluminium casco's</p>
     <h1>Het ruim<br><span>last zichzelf.</span></h1>
-    <div class="hero-sub">
-      <p>Geen robot naast de boot. Een robot ín de boot – gebout op het dek, klaar met lassen voordat de opbouw erop gaat.</p>
-    </div>
   </div>
 </header>
 
 <section class="how matte">
-  <p class="lead">Je zet het frame op het dek, de robot doet de rest. <em>Spant voor spant, naad voor naad, van achter naar voren.</em></p>
+  <p class="lead">Aluminium rompen worden nog met de hand afgelast, gebukt in het ruim, tussen spanten en stringers. Lascobots staan op een lastafel en lassen losse onderdelen. <em>Een robot die een aluminium casco van binnenuit aflast, bestaat nog niet.</em></p>
+  <h2 class="turn">INHULL verandert dat.</h2>
   <div class="steps">
     <div class="step">
       <div class="num">01</div>
       <h3>Op het dek gebout</h3>
-      <p>Het RVS-frame volgt de dekopening en zit vast op het dek. Geen hoge poten, geen steigers eromheen. Mal en robotdrager in één.</p>
+      <p>Een licht frame rond de ruimopening, in een halve dag gemonteerd met 2 man.</p>
     </div>
     <div class="step">
       <div class="num">02</div>
-      <h3>Onder én boven dek</h3>
-      <p>Een laag portaal rijdt over twee rails. De robot last elke spant in het ruim, en reikt daarna over de rail om boven dek de dekspanten tegen de huid te lassen. Bakboord en stuurboord.</p>
+      <h3>Robot in de romp</h3>
+      <p>Een cobot aan een portaal zakt het ruim in en last de spanten en stringers aan bodem en zijden, van kiel tot dek.</p>
     </div>
     <div class="step">
       <div class="num">03</div>
-      <h3>Klaar? Opbouw erop.</h3>
-      <p>Ruim gelast, frame los, door naar de volgende romp. De opbouw komt pas als het zware werk binnen gedaan is.</p>
+      <h3>Direct uit Rhino</h3>
+      <p>Het lasprogramma komt uit het 3D-model van de werf, inclusief lasverdeling en volgorde.</p>
+    </div>
+    <div class="step">
+      <div class="num">04</div>
+      <h3>Eerst simuleren, dan lassen</h3>
+      <p>De robot draait zijn programma eerst virtueel en controleert bereik en botsingen.</p>
+    </div>
+    <div class="step">
+      <div class="num">05</div>
+      <h3>Elke naad gelijk</h3>
+      <p>Dezelfde toortshoek, dezelfde snelheid, elke keer opnieuw.</p>
+    </div>
+    <div class="step">
+      <div class="num">06</div>
+      <h3>Door naar de volgende romp</h3>
+      <p>Frame eraf, door naar het volgende casco.</p>
     </div>
   </div>
 </section>
 
 
 <section class="cta matte">
-  <div><img src="inhull-mark-white.svg" alt="" style="height:64px;display:block;margin-bottom:28px;opacity:.95"><h2>Draai er zelf omheen.</h2></div>
+  <div><img src="inhull-mark-white.svg" alt="" style="height:64px;display:block;margin-bottom:28px;opacity:.95"><h2>De vakman bouwt,<br>de robot last.</h2></div>
   <a class="btn solid" href="https://claude.ai/artifact/XWt6e89c1dujwEVyT8CpZm" target="_blank" rel="noopener">
     Open de 3D-animatie
     <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12 L12 2 M5 2 H12 V9"/></svg>
