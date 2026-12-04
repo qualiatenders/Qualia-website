@@ -172,6 +172,7 @@ function setTime(t) {
   rig.setAxes(_ax[0], _ax[1], _ax[2]);
   rig.robot.setJoints(Array.from(_q));
   rig.robotB.setJoints(Array.from(_q));
+  rig.updateHoses();
   rig.frame.updateMatrixWorld(true);
   tipW = rig.robot.tip.getWorldPosition(new THREE.Vector3());
     seams.forEach((s, k) => {

@@ -178,7 +178,29 @@ export function buildRig(M) {
   const chainMirror = new THREE.Group(); chainMirror.scale.z = -1; chainMirror.add(chainB.mesh); frame.add(chainMirror);
   frame.add(gantry);
 
+  const hoseA = makeHose(M), hoseB = makeHose(M);
+  frame.add(hoseA.mesh, hoseB.mesh);
+  const hoseLocal = (C, rb) => {
+    const pts = [];
+    const c = (x, y, z) => pts.push(C.carriage.localToWorld(new THREE.Vector3(x, y, z)));
+    const r = (o, x, y, z) => pts.push(o.localToWorld(new THREE.Vector3(x, y, z)));
+    const by = C.robot.base.position.y;
+    c(0.37, R.girderY1 + 0.085, 0.32);           // meenemer kabelrups
+    c(0.3, R.girderY1 - 0.06, 0.26);
+    c(0.17, R.housY0 - 0.12, 0.15);              // langs de Z-as
+    c(0.16, Math.max(by + 0.3, R.housY0 - 0.5), 0.15);
+    c(0.16, by + 0.06, 0.15);                    // klem boven de robotvoet
+    r(rb.j1, 0.0, -0.1, 0.2);                    // langs de draaivoet
+    r(rb.j2, -0.05, 0.12, 0.2);                  // over de schouder
+    r(rb.j3, -0.15, 0.2, 0.05);                  // achter de elleboog naar de draadaanvoer
+    r(rb.j4, -0.2, 0.15, 0);                     // begin slangpakket op de onderarm
+    return pts.map((p) => frame.worldToLocal(p));
+  };
   return {
+    updateHoses() {
+      frame.updateMatrixWorld(true);
+      hoseA.update(hoseLocal(A, A.robot)); hoseB.update(hoseLocal(B, B.robot));
+    },
     frame, gantry, carriage, stage, stage2, robot, robotB, chain, steelParts, railParts,
     setAxes(gx, cz, by) {
       gantry.position.x = gx;
@@ -190,6 +212,19 @@ export function buildRig(M) {
       }
       chain.update(gx); chainB.update(gx);
       zcA.update(cz); zcB.update(cz);
+    },
+  };
+}
+
+/** Slangpakket (stroom, gas, draad) als buis die elk frame de punten volgt. */
+function makeHose(M) {
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), M.cable);
+  mesh.castShadow = true; mesh.frustumCulled = false;
+  return {
+    mesh,
+    update(pts) {
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 64, 0.017, 8, false);
     },
   };
 }
@@ -214,10 +249,43 @@ function buildWelder(M) {
   for (let i = 0; i < 6; i++) g.add(box(0.36, 0.012, 0.006, M.cable, 0, y0 + 0.08 + i * 0.045, W.z1 + 0.003));
   // handgrepen
   for (const dx of [-W.hx + 0.06, W.hx - 0.06]) g.add(box(0.025, 0.025, wz * 0.7, M.rvs, dx, y0 + W.h + 0.03, zc));
-  // draadhaspel (afgedekt) bovenop
-  const drum = cyl(0.13, 0.12, M.rvs, 28); drum.rotation.x = Math.PI / 2; drum.position.set(-0.08, y0 + W.h + 0.15, zc); g.add(drum);
-  const hub = cyl(0.04, 0.125, M.accent, 16); hub.rotation.x = Math.PI / 2; hub.position.copy(drum.position); g.add(hub);
-  const sup = box(0.3, 0.02, 0.16, M.rvsDark, -0.08, y0 + W.h + 0.01, zc); g.add(sup);
+  // draadhaspel: open spoel (Ø 300 mm) met twee flenzen en zichtbare draadwikkeling, in een beugel bovenop
+  {
+    const cx = -0.06, cy = y0 + W.h + 0.2, rF = 0.15, wS = 0.1;
+    const holder = new THREE.Group(); holder.position.set(cx, cy, zc); g.add(holder);
+    const flangeMat = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.3, roughness: 0.5 });
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1.0, roughness: 0.22 });
+    for (const dz of [-wS / 2, wS / 2]) {
+      // draadmand-flens: buitenring + 4 spaken, zodat de draad zichtbaar is
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(rF - 0.006, 0.006, 6, 40), flangeMat);
+      rim.position.z = dz; holder.add(rim);
+      for (let k = 0; k < 4; k++) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(rF * 2 - 0.02, 0.012, 0.006), flangeMat);
+        sp.rotation.z = k * Math.PI / 4; sp.position.z = dz; if (k % 2) continue; holder.add(sp);
+      }
+      const hubD = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.008, 20), flangeMat);
+      hubD.rotation.x = Math.PI / 2; hubD.position.z = dz; holder.add(hubD);
+    }
+    // gewikkelde draad: cilinder + groeven
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, wS - 0.006, 40, 1, false), wireMat);
+    coil.rotation.x = Math.PI / 2; holder.add(coil);
+    for (let k = 0; k < 9; k++) {
+      const gr = new THREE.Mesh(new THREE.TorusGeometry(0.1155, 0.0016, 4, 40), M.rvsDark);
+      gr.position.z = -wS / 2 + 0.008 + k * (wS - 0.016) / 8; holder.add(gr);
+    }
+    const ax = cyl(0.022, wS + 0.08, M.accent, 16); ax.rotation.x = Math.PI / 2; holder.add(ax);
+    // beugel
+    for (const dz of [-(wS / 2 + 0.035), wS / 2 + 0.035]) {
+      g.add(box(0.035, 0.2, 0.012, M.rvs, cx, y0 + W.h + 0.1, zc + dz));
+    }
+    g.add(box(0.26, 0.015, wS + 0.1, M.rvs, cx, y0 + W.h + 0.008, zc));
+    // draad loopt van de spoel naar de aanvoerrol
+    const feed = box(0.07, 0.05, 0.05, M.robotDark, 0.17, y0 + W.h + 0.03, zc); g.add(feed);
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(
+      new THREE.Vector3(cx + 0.06, cy - 0.1, zc), new THREE.Vector3(0.14, y0 + W.h + 0.05, zc)), 4, 0.003, 5, false), wireMat);
+    g.add(wire);
+    g.userData.spool = holder;
+  }
   // aansluiting slangpakket (euro-connector) naar de kabelrups
   const euro = cyl(0.03, 0.06, M.rvs, 14); euro.rotation.x = Math.PI / 2; euro.position.set(0.36, R.girderY1 + 0.06, W.z0 - 0.02); g.add(euro);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
