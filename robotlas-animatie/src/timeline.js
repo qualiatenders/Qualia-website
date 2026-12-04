@@ -28,7 +28,7 @@ export function buildSeams() {
     for (const side of [1, -1]) {
       const pts = [], nrm = [], partOf = [];
       const pc = hullPoint(xc, 'bottom', 1, 1);
-      const s0 = Math.min(0.3, 0.05 / Math.max(0.05, Math.abs(pc[2])));
+      const s0 = Math.min(0.4, 0.12 / Math.max(0.05, Math.abs(pc[2])));
       const NB = 16, NS = 14;
       for (let i = 0; i <= NB; i++) {
         const s = s0 + (0.985 - s0) * (i / NB);
@@ -51,7 +51,10 @@ export function buildSeams() {
       const dirs = P.map((p, i) => {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
         const tr = b.clone().sub(a).normalize();
-        return new THREE.Vector3().addScaledVector(X, 0.8).addScaledVector(N[i], -1).addScaledVector(tr, 0.18).normalize();
+        // bodem: duwend lassen (toorts helt naar buiten, weg van de middenlijn en de andere robot); zijkant: slepend
+        const wb = clamp01((i - (NB - 4)) / 8);
+        const k = lerp(-0.3, 0.18, wb);
+        return new THREE.Vector3().addScaledVector(X, 0.8).addScaledVector(N[i], -1).addScaledVector(tr, k).normalize();
       });
       // lengtes
       const cum = [0];
@@ -119,7 +122,7 @@ const gxFor = (seam) => {
   return Math.max(RIG.gxMin, Math.min(RIG.gxMax, g));
 };
 function axesBottom(seam) {
-  const gx = gxFor(seam), cz = -seam.side * 0.15;
+  const gx = gxFor(seam), cz = seam.side * 0.4;
   const i = Math.floor(seam.iKnik / 2);
   return { gx, cz, by: byFor(gx, cz, seam, i) };
 }
@@ -137,7 +140,7 @@ export function weldAxes(seam, u) {
 }
 
 /** Rustpositie: robot boven het ruim, arm naar beneden gevouwen. */
-export const HOME = { gx: 1.4, cz: 0, by: RIG.byMax };
+export const HOME = { gx: 1.4, cz: 0.8, by: RIG.byMax };
 export function parkTarget(axes) {
   const base = new THREE.Vector3(axes.gx, axes.by, axes.cz);
   const d = new THREE.Vector3(0.35, -1, 0).normalize();
@@ -146,10 +149,11 @@ export function parkTarget(axes) {
 
 // ---------- Programma (volgorde van bewegingen), herhaalt zich ----------
 /** Tussenstand om van elleboog-onder (ruim) naar elleboog-boven (dek) te wisselen: arm gestrekt het ruim in. */
-function viaDown(gx) {
-  const axes = { gx, cz: 0, by: RIG.byMax };
-  const sg = gx > (OPENING.xa + OPENING.xf) / 2 ? -1 : 1;
-  return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55, 0), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
+function viaDown(gx, sgForce) {
+  const vz = 0.85;
+  const axes = { gx, cz: vz, by: RIG.byMax };
+  const sg = sgForce || (gx > (OPENING.xa + OPENING.xf) / 2 ? -1 : 1);
+  return { axes, tip: new THREE.Vector3(gx + sg * 0.55, RIG.byMax - RIG.h1 - 1.55, vz), dir: new THREE.Vector3(sg * 0.25, -1, 0).normalize() };
 }
 export function buildProgram(seams) {
   const segs = [];
@@ -161,8 +165,8 @@ export function buildProgram(seams) {
     t += dur; state = to;
   };
   // elleboog wisselen via gestrekte arm in het ruim
-  const switchElbow = (gx, elbow, linear = false) => {
-    const v = viaDown(gx);
+  const switchElbow = (gx, elbow, linear = false, sg = 0) => {
+    const v = viaDown(gx, sg);
     push(2.4, { ...v, elbow: state.elbow, side: undefined, face: undefined }, linear ? 'move' : 'travel');
     push(2.0, { ...v, elbow }, 'travel');
   };
@@ -173,9 +177,11 @@ export function buildProgram(seams) {
     const s = state.seamRef;
     // omgekeerde route van het binnenkomen: PTP naar het tussenpunt in de opening
     const m = midFor(s, state.axes);
-    m.tip.x = state.axes.gx + s.face * 0.55; m.tip.y = 1.6; m.tip.z = s.side * 0.6;
+    m.tip.x = state.axes.gx + s.face * 0.75; m.tip.y = 1.6; m.tip.z = s.side * 0.78;
+    // toorts recht omlaag, zodat de pols niet naar de middenlijn (andere robot) zwaait
+    m.dir = new THREE.Vector3(s.face * 0, -1, 0).normalize();
     push(2.2, { ...m, seamRef: s }, 'travel');
-    switchElbow(Math.max(RIG.gxMin, Math.min(RIG.gxMax, state.axes.gx)), 'low', true);
+    switchElbow(Math.max(RIG.gxMin, Math.min(RIG.gxMax, state.axes.gx)), 'low', true, s.face);
   };
   t = 1.0;
   seams.forEach((s, k) => {
@@ -198,6 +204,11 @@ export function buildProgram(seams) {
     const over = s.deck ? new THREE.Vector3(end.x, sheerY(s.x) + 0.95, end.z - s.side * 0.1) : null;
     const pre = s.deck ? over.clone() : start.clone().addScaledVector(d0, -back);
     const post = s.deck ? over.clone() : end.clone().addScaledVector(d1, -back);
+    if (!s.deck && state.elbow === 'low' && (state.tip.z * s.side > 0.6 || k === 0)) {
+      // van de zijkant naar de bodem: eerst omhoog-binnen langs een tussenpunt aan het eigen boord
+      const vax = { gx: Math.max(1.6, a0.gx), cz: s.side * 0.55, by: RIG.byMax };
+      push(1.3, { axes: vax, tip: new THREE.Vector3(vax.gx + s.face * 0.35, 0.8, s.side * 0.8), dir: new THREE.Vector3(s.face * 0.3, -1, 0).normalize(), elbow, side: s.side, face: s.face }, 'travel', k);
+    }
     push(far ? 2.6 : 2.0, { axes: a0, tip: pre, dir: d0, elbow, side: s.side, face: s.face }, 'travel', k);
     push(s.deck ? 1.4 : 0.9, { axes: a0, tip: start.clone(), dir: d0, elbow, side: s.side, face: s.face }, 'approach', k);
     push(s.length * 2.2, { axes: a1, tip: end.clone(), dir: d1, elbow, side: s.side, face: s.face }, 'weld', k);

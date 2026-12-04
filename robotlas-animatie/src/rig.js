@@ -11,6 +11,7 @@ export const RIG = {
   housY0: 2.70, housY1: 3.30,
   gxMin: 1.1, gxMax: 7.9,
   czMax: 1.1,
+  czMin: 0.26, // twee dwarswagens op het portaal: elke wagen blijft aan zijn eigen boord
   byMin: 1.35, byMax: 2.40,
   // robot
   h1: 0.30, a1: 0.15, L2: 0.95, L3: 0.95, Lt: 0.40,
@@ -28,7 +29,7 @@ function cyl(r, h, mat, seg = 20) {
   return m;
 }
 
-/** Het geïntegreerde stalen bouw- en robotframe, op het dek rond de ruimopening gebout. */
+/** Het geïntegreerde RVS bouw- en robotframe met twee robots (bakboord + stuurboord), op het dek rond de ruimopening gebout. */
 export function buildRig(M) {
   const R = RIG;
   const frame = new THREE.Group(); frame.name = 'bouwframe';
@@ -134,38 +135,50 @@ export function buildRig(M) {
     gantry.add(box(0.14, R.girderY1 - R.girderY0, span, M.rvs, dx, (R.girderY0 + R.girderY1) / 2, 0));
     gantry.add(box(0.03, 0.025, span - 0.4, M.rail, dx, R.girderY1 + 0.0125, 0));
   }
-  gantry.add(box(0.08, 0.1, 0.06, M.rvsDark, -0.25, 2.28, -(R.beamZ + 0.125)));
+  for (const sd of [1, -1]) gantry.add(box(0.08, 0.1, 0.06, M.rvsDark, -0.25, 2.28, sd * (R.beamZ + 0.125)));
 
-  const carriage = new THREE.Group();
-  carriage.add(box(0.62, 0.05, 0.42, M.rvsDark, 0, R.girderY1 + 0.05, 0));
-  for (const dx of [-0.2, 0.2]) for (const dz of [-0.13, 0.13]) carriage.add(box(0.08, 0.03, 0.1, M.rail, dx, R.girderY1 + 0.04, dz));
-  const cm = cyl(0.045, 0.2, M.robotDark); cm.rotation.x = Math.PI / 2; cm.position.set(0.25, R.girderY1 + 0.13, 0.18); carriage.add(cm);
-  const housH = R.housY1 - R.housY0;
-  carriage.add(box(0.24, housH, 0.24, M.robot, 0, (R.housY0 + R.housY1) / 2, 0));
-  carriage.add(box(0.245, 0.05, 0.245, M.robotDark, 0, R.housY1 - 0.02, 0));
-  const zm = cyl(0.045, 0.18, M.robotDark); zm.position.set(0, R.housY1 + 0.09, 0); carriage.add(zm);
-  const stage = box(0.19, 0.66, 0.19, M.robot, 0, 0, 0);
-  const stage2 = box(0.15, 0.7, 0.15, M.robot, 0, 0, 0);
-  carriage.add(stage, stage2);
-  gantry.add(carriage);
-
-  const robot = buildRobot(M);
-  carriage.add(robot.base);
+  // Twee dwarswagens op hetzelfde portaal: A werkt aan bakboord (+z), B is het spiegelbeeld aan stuurboord (-z).
+  const makeCarriage = () => {
+    const carriage = new THREE.Group();
+    carriage.add(box(0.62, 0.05, 0.42, M.rvsDark, 0, R.girderY1 + 0.05, 0));
+    for (const dx of [-0.2, 0.2]) for (const dz of [-0.13, 0.13]) carriage.add(box(0.08, 0.03, 0.1, M.rail, dx, R.girderY1 + 0.04, dz));
+    const cm = cyl(0.045, 0.2, M.robotDark); cm.rotation.x = Math.PI / 2; cm.position.set(0.25, R.girderY1 + 0.13, 0.18); carriage.add(cm);
+    const housH = R.housY1 - R.housY0;
+    carriage.add(box(0.24, housH, 0.24, M.robot, 0, (R.housY0 + R.housY1) / 2, 0));
+    carriage.add(box(0.245, 0.05, 0.245, M.robotDark, 0, R.housY1 - 0.02, 0));
+    const zm = cyl(0.045, 0.18, M.robotDark); zm.position.set(0, R.housY1 + 0.09, 0); carriage.add(zm);
+    const stage = box(0.19, 0.66, 0.19, M.robot, 0, 0, 0);
+    const stage2 = box(0.15, 0.7, 0.15, M.robot, 0, 0, 0);
+    carriage.add(stage, stage2);
+    const robot = buildRobot(M);
+    carriage.add(robot.base);
+    return { carriage, stage, stage2, robot };
+  };
+  const A = makeCarriage(), B = makeCarriage();
+  gantry.add(A.carriage);
+  const mirror = new THREE.Group(); mirror.scale.z = -1; mirror.name = 'stuurboord';
+  mirror.add(B.carriage);
+  gantry.add(mirror);
+  const carriage = A.carriage, stage = A.stage, stage2 = A.stage2, robot = A.robot, robotB = B.robot;
 
   const chain = buildChain(M);
   frame.add(chain.mesh);
+  const chainB = buildChain(M);
+  const chainMirror = new THREE.Group(); chainMirror.scale.z = -1; chainMirror.add(chainB.mesh); frame.add(chainMirror);
   frame.add(gantry);
 
   return {
-    frame, gantry, carriage, stage, stage2, robot, chain, steelParts, railParts,
+    frame, gantry, carriage, stage, stage2, robot, robotB, chain, steelParts, railParts,
     setAxes(gx, cz, by) {
       gantry.position.x = gx;
-      carriage.position.z = cz;
       const e = R.byMax - by;
-      stage.position.y = R.housY0 - 0.04 - e / 2 + 0.33;
-      stage2.position.y = by + 0.35;
-      robot.base.position.y = by;
-      chain.update(gx);
+      for (const C of [A, B]) {
+        C.carriage.position.z = cz;
+        C.stage.position.y = R.housY0 - 0.04 - e / 2 + 0.33;
+        C.stage2.position.y = by + 0.35;
+        C.robot.base.position.y = by;
+      }
+      chain.update(gx); chainB.update(gx);
     },
   };
 }

@@ -71,12 +71,15 @@ scene.add(rig.frame);
 holdLight.position.copy(Wv(4.5, 1.6, 0));
 
 // ---------------------------------------------------------------- lasprogramma
+// Twee robots op één portaal: het programma is voor bakboord, stuurboord last tegelijk het spiegelbeeld.
 const seams = buildSeams();
-const prog = buildProgram(seams);
+const progSeams = seams.filter((s) => s.side === 1);
+const prog = buildProgram(progSeams);
 const DURATION = prog.duration;
-const track = computeJointTrack(prog, seams, DURATION, 1 / 60);
-const weldWin = seams.map(() => null);
-for (const s of prog.segs) if (s.type === 'weld') weldWin[s.seam] = [s.t0, s.t1];
+const track = computeJointTrack(prog, progSeams, DURATION, 1 / 60);
+const winA = progSeams.map(() => null);
+for (const s of prog.segs) if (s.type === 'weld') winA[s.seam] = [s.t0, s.t1];
+const weldWin = seams.map((s) => winA[progSeams.findIndex((p) => p.x === s.x && p.face === s.face && !!p.deck === !!s.deck)]);
 
 const beads = seams.map((s) => {
   const segs = s.pts.length * 4;
@@ -110,21 +113,25 @@ function radialTex(stops) {
 }
 const glowTex = radialTex([[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(220,235,255,0.95)'], [0.35, 'rgba(120,170,255,0.35)'], [1, 'rgba(60,100,255,0)']]);
 const sparkTex = radialTex([[0, 'rgba(255,255,240,1)'], [0.3, 'rgba(255,200,120,0.9)'], [1, 'rgba(255,120,40,0)']]);
-const arcGroup = new THREE.Group();
-const arcSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(4, 4.6, 5.5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-arcSprite.scale.setScalar(0.12);
-arcGroup.add(arcSprite);
-arcGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 16, 20) })));
-arcGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6, 3) })));
-const arcLight = new THREE.PointLight(0xcfe0ff, 0, 3.5, 2);
-arcGroup.add(arcLight);
-scene.add(arcGroup);
 const NSP = 120;
-const spGeo = new THREE.BufferGeometry();
-spGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(NSP * 3), 3));
-const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ map: sparkTex, size: 0.016, color: new THREE.Color(8, 5.5, 2.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-sparks.frustumCulled = false;
-scene.add(sparks);
+function makeArc() {
+  const group = new THREE.Group();
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(4, 4.6, 5.5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  sprite.scale.setScalar(0.12);
+  group.add(sprite);
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 16, 20) })));
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6, 3) })));
+  const light = new THREE.PointLight(0xcfe0ff, 0, 3.5, 2);
+  group.add(light);
+  scene.add(group);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(NSP * 3), 3));
+  const sparks = new THREE.Points(geo, new THREE.PointsMaterial({ map: sparkTex, size: 0.016, color: new THREE.Color(8, 5.5, 2.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  sparks.frustumCulled = false;
+  scene.add(sparks);
+  return { group, sprite, light, geo, sparks };
+}
+const arcs = [makeArc(), makeArc()];
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // ---------------------------------------------------------------- post
@@ -164,6 +171,7 @@ function setTime(t) {
   const arcOn = track.sample(t, _q, _ax);
   rig.setAxes(_ax[0], _ax[1], _ax[2]);
   rig.robot.setJoints(Array.from(_q));
+  rig.robotB.setJoints(Array.from(_q));
   rig.frame.updateMatrixWorld(true);
   tipW = rig.robot.tip.getWorldPosition(new THREE.Vector3());
     seams.forEach((s, k) => {
@@ -176,27 +184,31 @@ function setTime(t) {
       b.material.emissiveIntensity = p < 1 ? 0.9 : Math.max(0, 0.9 * (1 - (t - w[1]) / 1.6));
     }
   });
-  arcGroup.visible = sparks.visible = arcOn;
-  if (arcOn) {
-    arcGroup.position.copy(tipW);
-    const fl = 0.75 + 0.25 * hash(Math.floor(t * 60)) + 0.15 * Math.sin(t * 91);
-    arcLight.intensity = 2.2 * fl;
-    arcSprite.scale.setScalar(0.08 + 0.04 * fl);
-    const pos = spGeo.attributes.position.array;
+  const tips = [tipW, rig.robotB.tip.getWorldPosition(new THREE.Vector3())];
+  arcs.forEach((A, ai) => {
+    A.group.visible = A.sparks.visible = arcOn;
+    if (!arcOn) return;
+    const tw = tips[ai];
+    A.group.position.copy(tw);
+    const fl = 0.75 + 0.25 * hash(Math.floor(t * 60) + ai * 17) + 0.15 * Math.sin(t * 91 + ai * 2.1);
+    A.light.intensity = 2.2 * fl;
+    A.sprite.scale.setScalar(0.08 + 0.04 * fl);
+    const pos = A.geo.attributes.position.array;
     for (let i = 0; i < NSP; i++) {
-      const P = 0.25 + 0.3 * hash(i + 1);
-      const ph = hash(i + 7) * P;
+      const j = i + ai * 977;
+      const P = 0.25 + 0.3 * hash(j + 1);
+      const ph = hash(j + 7) * P;
       const age = (t + ph) % P;
       const k = Math.floor((t + ph) / P);
-      const r1 = hash(i * 13 + k * 7.1), r2 = hash(i * 7 + k * 3.3), r3 = hash(i * 3 + k * 11.7);
+      const r1 = hash(j * 13 + k * 7.1), r2 = hash(j * 7 + k * 3.3), r3 = hash(j * 3 + k * 11.7);
       const sp = 0.8 + 2.6 * r1, th = r2 * Math.PI * 2, el = 0.15 + r3 * 0.9;
-      pos[i * 3] = tipW.x + Math.cos(th) * Math.cos(el) * sp * age;
-      pos[i * 3 + 1] = tipW.y + Math.sin(el) * sp * age - 4.9 * age * age;
-      pos[i * 3 + 2] = tipW.z + Math.sin(th) * Math.cos(el) * sp * age;
-      if (pos[i * 3 + 1] < tipW.y - 0.25 || r1 > 0.85) pos[i * 3 + 1] = -100;
+      pos[i * 3] = tw.x + Math.cos(th) * Math.cos(el) * sp * age;
+      pos[i * 3 + 1] = tw.y + Math.sin(el) * sp * age - 4.9 * age * age;
+      pos[i * 3 + 2] = tw.z + Math.sin(th) * Math.cos(el) * sp * age;
+      if (pos[i * 3 + 1] < tw.y - 0.25 || r1 > 0.85) pos[i * 3 + 1] = -100;
     }
-    spGeo.attributes.position.needsUpdate = true;
-  }
+    A.geo.attributes.position.needsUpdate = true;
+  });
 }
 
 // ---------------------------------------------------------------- loop + UI
