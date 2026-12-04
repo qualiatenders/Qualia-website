@@ -1,3 +1,7 @@
 frames/
 node_modules/
 frames-hero/
+
+# vertrouwelijk i-DEPOT-materiaal, niet in git
+idepot/
+INHULL-iDEPOT.zip
